@@ -464,7 +464,7 @@ internal class LauncherScaffoldState(
     private val offsetAnimatable =
         Animatable(Offset3D.Zero, Offset3D.VectorConverter)
 
-    /** Bumped by every animation and every direct jump; only the newest may write the offset. */
+    /** Bumped by every direct jump; an animation started before it may no longer write the offset. */
     private var offsetGeneration = 0
 
     /** Sets the offset at once and retires any animation still running. */
@@ -480,7 +480,8 @@ internal class LauncherScaffoldState(
         // after the swipe (device test: the page "sticks there for a second" when swiping back).
         animationSpec: AnimationSpec<Offset3D> = spring(visibilityThreshold = Offset3D(0.5f, 0.5f, 0.002f)),
     ) {
-        val gen = ++offsetGeneration
+        // Only a jump (reset, page switch) retires this animation; animations still queue one after another.
+        val gen = offsetGeneration
         offsetAnimatable.snapTo(currentOffset3D)
         offsetAnimatable.animateTo(
             target,

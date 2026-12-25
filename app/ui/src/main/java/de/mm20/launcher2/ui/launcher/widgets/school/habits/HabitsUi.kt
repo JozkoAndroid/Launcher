@@ -654,12 +654,13 @@ private fun WeekStrip(h: Habit, today: LocalDate) {
             val future = state == DayState.Future || state == DayState.Before
             val label = HabitRules.shortDay(day.dayOfWeek)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // 44dp to touch, a 38dp circle drawn.
                 Box(
                     Modifier
-                        .size(38.dp)
+                        .size(44.dp)
                         .clip(CircleShape)
                         .drawBehind {
-                            val r = size.minDimension / 2
+                            val r = 19.dp.toPx()
                             when (state) {
                                 DayState.Done -> drawCircle(ink, r)
                                 DayState.Open -> drawCircle(accent, r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
