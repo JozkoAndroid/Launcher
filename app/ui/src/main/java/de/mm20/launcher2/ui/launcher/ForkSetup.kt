@@ -32,7 +32,7 @@ import java.util.UUID
  */
 object ForkSetup : KoinComponent {
     private const val Prefs = "fork_setup"
-    private const val Version = 17
+    private const val Version = 18
 
     private val uiSettings: UiSettings by inject()
     private val gestureSettings: GestureSettings by inject()
@@ -125,6 +125,8 @@ object ForkSetup : KoinComponent {
             // v15: the fuller set (user: "way too few widgets"), on the home screen and the right screen.
             // v17 (round 23): the panel's apps page becomes an apps block at the end of the panel.
             if (from in 1..16) migrateAppsPage(context)
+            // v18 (round 37, user: "a habit tracker for my goals"): the habits block on home, under the tasks.
+            if (from in 1..17) addHabits()
             // v16: once more, cleanly (v15 could run twice at once and duplicate blocks).
             if (from in 1..15) applyRecommendedLayout()
             // v4 (folders on home) is superseded by v8.
@@ -159,6 +161,8 @@ object ForkSetup : KoinComponent {
             WeatherWidget(UUID.randomUUID(), de.mm20.launcher2.widgets.WeatherWidgetConfig(showForecast = false)),
             BriefWidget(UUID.randomUUID()),
             TasksWidget(UUID.randomUUID()),
+            // Round 37: habits under the tasks.
+            de.mm20.launcher2.widgets.HabitsWidget(UUID.randomUUID()),
             chip("add", tile),
             chip("test", tile),
             chip("lunch", tile),
@@ -203,6 +207,15 @@ object ForkSetup : KoinComponent {
                 NotesWidget(UUID.randomUUID()),
             )
         )
+    }
+
+    /** The habits block on home, right after the tasks block (or at the end), once. */
+    private suspend fun addHabits() {
+        val home = WidgetScreenTarget.Default.id
+        val current = widgets.get(home).first()
+        if (current.any { it is de.mm20.launcher2.widgets.HabitsWidget }) return
+        val after = current.indexOfFirst { it is TasksWidget }
+        widgets.create(de.mm20.launcher2.widgets.HabitsWidget(UUID.randomUUID()), if (after >= 0) after + 1 else current.size, home)
     }
 
     /** The old apps page's apps (its saved order) as an apps block at the end of the panel; its folders are the folders block. */

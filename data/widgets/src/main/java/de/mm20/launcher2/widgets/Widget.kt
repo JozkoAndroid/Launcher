@@ -78,6 +78,7 @@ sealed class Widget {
                 MyDayWidget.Type -> MyDayWidget(entity.id)
                 TestPrepWidget.Type -> TestPrepWidget(entity.id)
                 FocusWidget.Type -> FocusWidget(entity.id)
+                HabitsWidget.Type -> HabitsWidget(entity.id)
                 AppGridWidget.Type -> AppGridWidget(
                     entity.id,
                     Json.decodeFromStringOrNull(entity.config?.takeIf { it.isNotBlank() }) ?: AppGridConfig(),

@@ -1,0 +1,85 @@
+package de.mm20.launcher2.ui.launcher.widgets.school.habits
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.DayOfWeek
+import java.time.LocalDate
+
+/** Round 37: streaks, month numbers, day states and the Schoolhelp note of the habit tracker. */
+class HabitRulesTest {
+    private val mwf = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)
+    private fun d(s: String) = LocalDate.parse(s)
+    // 2027-01-04 is a Monday.
+    private fun gym(vararg done: String) = Habit("g", "Cvičenie", "fitness", mwf, "30 min", 120, created = d("2027-01-01"), done = done.map(::d).toSet())
+
+    @Test
+    fun streakSkipsDaysOffAndKeepsTodayOpen() {
+        val h = gym("2027-01-04", "2027-01-06", "2027-01-08")
+        // Saturday: Mon, Wed, Fri done; the weekend does not break it.
+        assertEquals(3, HabitRules.streak(h, d("2027-01-09")))
+        // Monday morning, not done yet: still 3 (the day is not over).
+        assertEquals(3, HabitRules.streak(h, d("2027-01-11")))
+        // Wednesday with Monday missed: 0.
+        assertEquals(0, HabitRules.streak(h, d("2027-01-13")))
+        assertEquals(3, HabitRules.bestStreak(h, d("2027-01-13")))
+    }
+
+    @Test
+    fun aTickOnADayOffCounts() {
+        val h = gym("2027-01-04", "2027-01-05")
+        assertEquals(2, HabitRules.streak(h, d("2027-01-05")))
+        assertEquals(2 to 2, HabitRules.month(h, d("2027-01-05")))
+    }
+
+    @Test
+    fun monthAndYearNumbers() {
+        val h = gym("2027-01-04", "2027-01-08")
+        // Planned up to Fri 8 Jan: Mon 4, Wed 6, Fri 8 (1 Jan was a Friday too).
+        assertEquals(2 to 4, HabitRules.month(h, d("2027-01-08")))
+        assertEquals(2, HabitRules.yearCount(h, 2027))
+    }
+
+    @Test
+    fun dayStatesForTheGrid() {
+        val h = gym("2027-01-04")
+        val today = d("2027-01-08")
+        assertEquals(DayState.Done, HabitRules.state(h, d("2027-01-04"), today))
+        assertEquals(DayState.Missed, HabitRules.state(h, d("2027-01-06"), today))
+        assertEquals(DayState.Rest, HabitRules.state(h, d("2027-01-05"), today))
+        assertEquals(DayState.Open, HabitRules.state(h, today, today))
+        assertEquals(DayState.Future, HabitRules.state(h, d("2027-01-11"), today))
+        assertEquals(DayState.Before, HabitRules.state(h, d("2026-12-30"), today))
+    }
+
+    @Test
+    fun todaysListAndToggle() {
+        val read = Habit("r", "Čítanie", created = d("2027-01-01"))
+        val gym = gym()
+        assertEquals(listOf("r", "g"), HabitRules.forDay(listOf(read, gym), d("2027-01-04")).map { it.id })
+        assertEquals(listOf("r"), HabitRules.forDay(listOf(read, gym), d("2027-01-05")).map { it.id })
+        val ticked = HabitRules.toggle(gym, d("2027-01-05"))
+        assertTrue(d("2027-01-05") in ticked.done)
+        assertEquals(listOf("r", "g"), HabitRules.forDay(listOf(read, ticked), d("2027-01-05")).map { it.id })
+        assertFalse(d("2027-01-05") in HabitRules.toggle(ticked, d("2027-01-05")).done)
+    }
+
+    @Test
+    fun labels() {
+        assertEquals("Po St Pi", HabitRules.daysLabel(mwf))
+        assertEquals("Každý deň", HabitRules.daysLabel(DayOfWeek.entries.toSet()))
+        assertEquals("Pracovné dni", HabitRules.daysLabel(setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY)))
+        assertEquals(d("2027-01-04"), HabitRules.weekStart(d("2027-01-09")))
+    }
+
+    @Test
+    fun schoolhelpNoteIsPlainAndEscaped() {
+        val h = gym("2027-01-04", "2027-01-08").copy(name = "Cvičenie <ráno>")
+        val html = HabitRules.noteHtml(listOf(h), d("2027-01-09"))
+        assertTrue(html.contains("<h1>Návyky 2027</h1>"))
+        assertTrue(html.contains("Cvičenie &lt;ráno&gt;"))
+        assertTrue(html.contains("Január: 4, 8 (2 z 4)"))
+        assertTrue(html.contains("za rok: 2 z 120"))
+    }
+}

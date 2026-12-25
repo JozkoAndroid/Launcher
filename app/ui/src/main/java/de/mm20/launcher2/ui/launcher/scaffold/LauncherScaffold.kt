@@ -464,6 +464,15 @@ internal class LauncherScaffoldState(
     private val offsetAnimatable =
         Animatable(Offset3D.Zero, Offset3D.VectorConverter)
 
+    /** Bumped by every animation and every direct jump; only the newest may write the offset. */
+    private var offsetGeneration = 0
+
+    /** Sets the offset at once and retires any animation still running. */
+    private fun jumpTo(offset: Offset3D) {
+        offsetGeneration++
+        currentOffset3D = offset
+    }
+
     private suspend fun animateOffset3DTo(
         target: Offset3D,
         initialVelocity: Offset3D = Offset3D.Zero,
@@ -471,13 +480,16 @@ internal class LauncherScaffoldState(
         // after the swipe (device test: the page "sticks there for a second" when swiping back).
         animationSpec: AnimationSpec<Offset3D> = spring(visibilityThreshold = Offset3D(0.5f, 0.5f, 0.002f)),
     ) {
+        val gen = ++offsetGeneration
         offsetAnimatable.snapTo(currentOffset3D)
         offsetAnimatable.animateTo(
             target,
             animationSpec = animationSpec,
             initialVelocity = initialVelocity,
         ) {
-            currentOffset3D = this.value
+            // Fork (round 37): transitions run NonCancellable, so one still running after reset() or a page
+            // switch kept writing its old target (device: the launcher ignored every swipe until restart).
+            if (gen == offsetGeneration) currentOffset3D = this.value
         }
     }
 
@@ -488,6 +500,7 @@ internal class LauncherScaffoldState(
         private set
 
     suspend fun onDragStarted() {
+        healStuckState()
         if (isLocked || currentZOffset > 0f) return
         isDragged = true
         offsetAnimatable.stop()
@@ -759,6 +772,11 @@ internal class LauncherScaffoldState(
     }
 
     private val backInterpolation = PathInterpolator(0f, 0f, 0f, 1f)
+
+    private companion object {
+        /** A back swipe that sent no progress for this long is over, whatever its callback said. */
+        const val StaleBackLockMs = 3000L
+    }
     fun onPredictiveBack(progress: Float) {
         if (!isSettledOnSecondaryPage) return
         // Search opened from a side page: the system back swipe must not drag it toward home (round 14);
@@ -809,7 +827,7 @@ internal class LauncherScaffoldState(
 
     suspend fun navigateBack(fast: Boolean = false) {
         if (currentComponent is SearchComponent && switchBack()) return
-        val gesture = currentGesture ?: return
+        val gesture = currentGesture ?: run { healStuckState(); return }
         val component = currentComponent ?: return
 
         unlock()
@@ -951,7 +969,7 @@ internal class LauncherScaffoldState(
         to.onPreActivate(this@LauncherScaffoldState)
         offsetAnimatable.stop()
         currentGesture = g
-        currentOffset3D = Offset3D(target.x * 0.85f, target.y * 0.85f, target.z)
+        jumpTo(Offset3D(target.x * 0.85f, target.y * 0.85f, target.z))
         secondaryPageSearchBarOffset = 0f
         from.onDismiss(this@LauncherScaffoldState)
         try {
@@ -997,7 +1015,7 @@ internal class LauncherScaffoldState(
     suspend fun reset() {
         returnGesture = null
         isSearchBarFocused = false
-        currentOffset3D = Offset3D.Zero
+        jumpTo(Offset3D.Zero)
         unlock()
         isSettledOnSecondaryPage = false
 
@@ -1008,39 +1026,110 @@ internal class LauncherScaffoldState(
         }
     }
 
-    /**
-     * If true, all gestures are ignored.
+    /*
+     * Fork (round 37, device: "sometimes I cannot swipe or open anything until I restart the phone"): the
+     * lock was one saved flag. Restored after Android recreated the launcher in the middle of a back swipe,
+     * or left set by an edit mode that was gone, it ignored every gesture, and home, screen off and
+     * returning all skipped their reset while it was set. Now each holder is known: an edit mode
+     * (released when its component leaves) or a running back swipe (released at its end, and treated as
+     * stale after [StaleBackLockMs] without progress). Nothing of it is saved.
      */
-    var isLocked by mutableStateOf(initialIsLocked)
-        private set
+    private val editLocks = androidx.compose.runtime.mutableStateListOf<String>()
+    private var backLocked by mutableStateOf(false)
+    private var backLockedAt = 0L
+
+    /** If true, all gestures are ignored. */
+    val isLocked: Boolean get() = editLocks.isNotEmpty() || backLocked
+
+    /** A component is in edit mode (long press on the blocks). */
+    val isEditing: Boolean get() = editLocks.isNotEmpty()
+
     var isSearchBarHidden by mutableStateOf(initialIsSearchBarHidden)
         private set
 
+    /** Edit mode of [owner] started: gestures off, search bar out of the way. */
+    suspend fun lockForEdit(owner: String) {
+        if (owner in editLocks) return
+        editLocks += owner
+        hideSearchBarForLock()
+    }
+
+    /** Edit mode of [owner] ended. */
+    suspend fun unlockForEdit(owner: String) {
+        if (!editLocks.remove(owner)) return
+        if (!isLocked && isSearchBarHidden) {
+            isSearchBarHidden = false
+            resetSearchBarOffset()
+        }
+    }
+
+    /** [owner] left the screen (disposed) while it may still hold a lock: release without animation. */
+    fun releaseEditLock(owner: String) {
+        if (!editLocks.remove(owner)) return
+        if (!isLocked && isSearchBarHidden) {
+            isSearchBarHidden = false
+            homePageSearchBarOffset = 0f
+            secondaryPageSearchBarOffset = 0f
+        }
+    }
+
+    /** A predictive back swipe started (and while it moves: [onBackLockProgress]). */
+    fun beginBackLock() {
+        backLocked = true
+        backLockedAt = System.currentTimeMillis()
+    }
+
+    fun onBackLockProgress() {
+        backLockedAt = System.currentTimeMillis()
+    }
+
+    fun endBackLock() {
+        backLocked = false
+    }
+
     /**
-     * Lock the scaffold to the current page, disable all gestures and animations.
-     * Optionally hide the search bar.
+     * Clears what nobody holds any more: a back lock without progress for [StaleBackLockMs], and an offset
+     * left on home by an interrupted transition (no page, no animation, yet not at rest), which made every
+     * drag return early. Called when a drag starts, on home, on screen off and on return. True if it healed.
      */
-    suspend fun lock(hideSearchBar: Boolean = false) {
-        isLocked = true
-        if (hideSearchBar) {
-            isSearchBarHidden = true
-            searchBarAnimatable.snapTo(currentSearchBarOffset)
-            searchBarAnimatable.animateTo(
-                if (config.searchBarPosition == SearchBarPosition.Bottom) maxSearchBarOffset else -maxSearchBarOffset,
-                tween(500)
-            ) {
-                if (isSettledOnSecondaryPage) {
-                    secondaryPageSearchBarOffset = this.value
-                } else {
-                    homePageSearchBarOffset = this.value
-                }
+    fun healStuckState(): Boolean {
+        var healed = false
+        if (backLocked && System.currentTimeMillis() - backLockedAt > StaleBackLockMs) {
+            backLocked = false
+            healed = true
+        }
+        if (!isLocked && currentGesture == null && !isDragged && !offsetAnimatable.isRunning && currentOffset3D != Offset3D.Zero) {
+            jumpTo(Offset3D.Zero)
+            isSettledOnSecondaryPage = false
+            healed = true
+        }
+        if (healed && isSearchBarHidden && !isLocked) {
+            isSearchBarHidden = false
+            homePageSearchBarOffset = 0f
+            secondaryPageSearchBarOffset = 0f
+        }
+        return healed
+    }
+
+    private suspend fun hideSearchBarForLock() {
+        isSearchBarHidden = true
+        searchBarAnimatable.snapTo(currentSearchBarOffset)
+        searchBarAnimatable.animateTo(
+            if (config.searchBarPosition == SearchBarPosition.Bottom) maxSearchBarOffset else -maxSearchBarOffset,
+            tween(500)
+        ) {
+            if (isSettledOnSecondaryPage) {
+                secondaryPageSearchBarOffset = this.value
+            } else {
+                homePageSearchBarOffset = this.value
             }
         }
     }
 
+    /** Ends a back lock (navigation finished); an edit lock stays until its edit mode ends. */
     suspend fun unlock() {
-        isLocked = false
-        if (isSearchBarHidden) {
+        backLocked = false
+        if (!isLocked && isSearchBarHidden) {
             isSearchBarHidden = false
             resetSearchBarOffset()
         }
@@ -1116,8 +1205,10 @@ internal fun LauncherScaffold(
                     save = {
                         listOf(
                             it.currentGesture,
-                            it.isSearchBarHidden,
-                            it.isLocked,
+                            // Round 37: hidden only by an edit mode, which hides it again when it re-locks.
+                            false,
+                            // Round 37: the lock is never restored (see editLocks); kept for the list's shape.
+                            false,
                         )
                     },
                     restore = {
@@ -1197,6 +1288,7 @@ internal fun LauncherScaffold(
 
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 try {
+                    state.healStuckState()
                     if (activity.pauseTime > 0L && System.currentTimeMillis() - activity.pauseTime < 50L && activity.isNewIntent) {
                         if (!state.isLocked) {
                             if (state.currentProgress > 0f) {
@@ -1208,7 +1300,7 @@ internal fun LauncherScaffold(
                             activity.onBackPressedDispatcher.onBackPressed()
                         }
                     } else if (activity.pauseTime > 0L && System.currentTimeMillis() - activity.pauseTime > 5000L) {
-                        if (!state.isLocked) {
+                        if (!state.isEditing) {
                             if (state.currentComponent?.survivesPause != true) {
                                 state.reset()
                             }
@@ -1248,7 +1340,8 @@ internal fun LauncherScaffold(
         DisposableEffect(state, appContext) {
             val receiver = object : android.content.BroadcastReceiver() {
                 override fun onReceive(c: android.content.Context?, i: android.content.Intent?) {
-                    if (state.isLocked) return
+                    state.healStuckState()
+                    if (state.isEditing) return
                     scope.launch {
                         state.reset()
                         searchVM.reset()
@@ -1293,15 +1386,16 @@ internal fun LauncherScaffold(
         if (!config.finishOnBack || awayFromHome) {
             PredictiveBackHandler {
                 try {
-                    state.lock()
+                    state.beginBackLock()
                     it.collect {
+                        state.onBackLockProgress()
                         state.onPredictiveBack(it.progress)
                     }
                     scope.launch { state.onPredictiveBackEnd() }
                 } catch (_: CancellationException) {
                     scope.launch { state.onPredictiveBackCancel() }
                 } finally {
-                    state.unlock()
+                    state.endBackLock()
                 }
             }
         }

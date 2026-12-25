@@ -151,6 +151,17 @@ data class FocusWidget(override val id: UUID) : Widget() {
     companion object { const val Type = "school_focus" }
 }
 
+/**
+ * Habits and goals (round 37, user: "a motivator, a habit tracker for my goals in 2027"): today's habits
+ * to tick, opening into the full tracker. The habits themselves live in the app (HabitStore), one list for
+ * every habits block and "Môj deň".
+ */
+data class HabitsWidget(override val id: UUID) : Widget() {
+    override fun toDatabaseEntity() = PartialWidgetEntity(id = id, type = Type, config = null)
+    override fun getLabel(context: Context): String = context.getString(R.string.widget_name_habits)
+    companion object { const val Type = "school_habits" }
+}
+
 /** Nearest test with a "practise" button that quizzes you in the chat. */
 data class TestPrepWidget(override val id: UUID) : Widget() {
     override fun toDatabaseEntity() = PartialWidgetEntity(id = id, type = Type, config = null)

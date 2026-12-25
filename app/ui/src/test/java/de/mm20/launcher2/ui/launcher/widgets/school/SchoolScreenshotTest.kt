@@ -308,6 +308,18 @@ class SchoolScreenshotTest {
                         now = this@SchoolScreenshotTest.now,
                         mode = DayBarMode.Task, onMode = {}, onAdd = {}, onTodo = { _, _ -> }, onStep = { _, _ -> },
                         chat = { _, _ -> },
+                        // Round 37: two habits for today, one done.
+                        habits = {
+                            val day = java.time.LocalDate.parse("2026-11-10")
+                            val list = listOf(
+                                de.mm20.launcher2.ui.launcher.widgets.school.habits.Habit("r", "Čítanie", "book", goal = "20 strán", created = day.minusDays(20),
+                                    done = (1L..6L).map { day.minusDays(it) }.toSet() + day),
+                                de.mm20.launcher2.ui.launcher.widgets.school.habits.Habit("g", "Cvičenie", "fitness", goal = "30 min", created = day.minusDays(20)),
+                            )
+                            with(de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitsDay) {
+                                section(day, list) { Text("Návyky", color = Color(0xFFB0B4BC), modifier = Modifier.padding(top = 28.dp, bottom = 6.dp)) }
+                            }
+                        },
                     )
                 }
             }

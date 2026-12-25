@@ -120,6 +120,9 @@ fun DayPage(
         onPauseOrDispose {}
     }
     val chatVM: SchoolChatVM = viewModel(key = "school-chat")
+    // Round 37: today's habits between the plan and the tasks.
+    androidx.compose.runtime.remember { de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitStore.load(context) }
+    val habitList by de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitStore.habits.collectAsState()
     DayContent(
         feed = feed, today = today, now = now, listState = listState,
         mode = mode, onMode = { mode = it },
@@ -128,6 +131,11 @@ fun DayPage(
         onAdd = vm::add, onTodo = vm::setTodo, onStep = vm::setStep,
         chat = { part, modifier -> ChatDock(modifier, bottomInset = 0.dp, part = part) },
         conversation = { chatConversation(chatVM) },
+        habits = {
+            with(de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitsDay) {
+                section(now.toLocalDate(), habitList) { DaySection(stringResource(R.string.habits_section)) }
+            }
+        },
         conversationKey = chatVM.messages.size.takeIf { it > 0 }?.let { it to chatVM.thinking },
         topAction = { ChatRecentButton(it) },
         barProgress = progress,
@@ -150,6 +158,7 @@ internal fun DayContent(
     onStep: (Int, Boolean) -> Unit,
     chat: @Composable (ChatPart, Modifier) -> Unit,
     conversation: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
+    habits: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
     conversationKey: Any? = null,
     topAction: @Composable (Modifier) -> Unit = {},
     barProgress: () -> Float = { 1f },
@@ -217,6 +226,7 @@ internal fun DayContent(
                     item { DaySection(stringResource(R.string.day_section_plan), minutes.takeIf { it > 0 }?.let { stringResource(R.string.day_minutes_total, it) }) }
                     items(today.steps, key = { "s" + it.index }) { s -> StepLine(s, onStep) }
                 }
+                habits()
                 item { DaySection(stringResource(R.string.day_section_todos)) }
                 if (today == null || today.todos.isEmpty()) {
                     item {

@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
@@ -166,7 +167,6 @@ internal class WidgetsComponent(
                     // Fork: long press edits the panel, like the home screen.
                     .pointerInput(editMode) {
                         if (!editMode) detectLongPressPassive {
-                            scope.launch { state.lock(hideSearchBar = true) }
                             editMode = true
                         }
                     }
@@ -181,7 +181,6 @@ internal class WidgetsComponent(
                     modifier = Modifier.widthIn(max = 900.dp).fillMaxHeight(),
                     editMode = editMode,
                     onEditModeChange = {
-                        scope.launch { state.lock(hideSearchBar = true) }
                         editMode = it
                     },
                     parentId = target.id.toString(),
@@ -193,10 +192,18 @@ internal class WidgetsComponent(
             // the apps are an apps block among them, so apps and widgets mix like on a phone's home page.
             widgetsPage()
         }
+        // Round 37: the scaffold's gesture lock follows edit mode, also after the launcher is recreated, and is
+        // released when this page leaves the screen (a lock left behind froze every gesture until a restart).
+        val lockOwner = "panel:" + target.id
+        LaunchedEffect(editMode, state) {
+            if (editMode) state.lockForEdit(lockOwner) else state.unlockForEdit(lockOwner)
+        }
+        DisposableEffect(state) {
+            onDispose { state.releaseEditLock(lockOwner) }
+        }
         if (editMode) {
             BackHandler {
                 editMode = false
-                scope.launch { state.unlock() }
             }
         }
         AnimatedVisibility(
@@ -211,8 +218,7 @@ internal class WidgetsComponent(
                     IconButton(
                         onClick = {
                             editMode = false
-                            scope.launch { state.unlock() }
-                        }
+                                    }
                     ) {
                         Icon(painterResource(R.drawable.arrow_back_24px), stringResource(R.string.action_done))
                     }

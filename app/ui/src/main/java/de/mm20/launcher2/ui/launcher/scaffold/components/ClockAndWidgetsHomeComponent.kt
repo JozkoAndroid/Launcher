@@ -38,6 +38,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
@@ -119,7 +120,6 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                     .pointerInput(editMode) {
                         if (!editMode) detectLongPressPassive {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            scope.launch { state.lock(hideSearchBar = true) }
                             editMode = true
                         }
                     }
@@ -149,7 +149,6 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                         .padding(top = 16.dp),
                     editMode = editMode,
                     onEditModeChange = {
-                        scope.launch { state.lock(hideSearchBar = true) }
                         editMode = it
                     },
                     parentId = WidgetScreenTarget.Default.id.toString(),
@@ -203,10 +202,18 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                 }
             }
         }
+        // Round 37: the scaffold's gesture lock follows edit mode, also after the launcher is recreated, and is
+        // released when this page leaves the screen (a lock left behind froze every gesture until a restart).
+        val lockOwner = "home"
+        LaunchedEffect(editMode, state) {
+            if (editMode) state.lockForEdit(lockOwner) else state.unlockForEdit(lockOwner)
+        }
+        DisposableEffect(state) {
+            onDispose { state.releaseEditLock(lockOwner) }
+        }
         if (editMode) {
             BackHandler {
                 editMode = false
-                scope.launch { state.unlock() }
             }
         }
         AnimatedVisibility(
@@ -221,8 +228,7 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                     IconButton(
                         onClick = {
                             editMode = false
-                            scope.launch { state.unlock() }
-                        }
+                                    }
                     ) {
                         Icon(
                             painterResource(R.drawable.arrow_back_24px),

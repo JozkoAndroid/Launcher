@@ -37,6 +37,8 @@
     <application>
         <!-- Fork: the focus timer's end and its notification buttons (Hotovo, Zastaviť, +5 min). -->
         <receiver android:name="de.mm20.launcher2.ui.launcher.widgets.school.FocusAlarmReceiver" android:exported="false" />
+        <!-- Fork (round 37): the optional evening habit nudge and its tick buttons. -->
+        <receiver android:name="de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitReminderReceiver" android:exported="false" />
         <!-- Fork: keeps blocked apps closed during a focus session; runs only while one does. -->
         <service
             android:name="de.mm20.launcher2.ui.launcher.widgets.school.FocusGuardService"
