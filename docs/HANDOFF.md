@@ -250,6 +250,27 @@ refresh(forceBrief) which flushes first, so waiting tasks go out right after rec
   5 min; Samsung Health writes to Health Connect only when it syncs (opening Samsung Health forces it).
   Samsung's own data SDK needs partner approval, so there is no direct read.
 
+## Round 37 (Christmas): freeze fix, habit tracker
+- **Freeze** (device: rarely, no swipe and no app opens until a phone restart, folded or open). Cause: the
+  scaffold's gesture lock (`LauncherScaffoldState.isLocked`) was one flag, saved in the instance state and
+  restored on recreation; while set, home, screen off and returning all skipped their reset, so a lock
+  left behind (restored mid back swipe, or an edit mode gone) was permanent. Second path: transitions run
+  `NonCancellable`; one still running after `reset()` kept writing its offset, and a z offset > 0 on home
+  makes every drag return early. Now: lock owners (`lockForEdit/unlockForEdit/releaseEditLock` per
+  component edit mode via `LaunchedEffect(editMode, state)` + `DisposableEffect`; `beginBackLock/endBackLock`
+  for the predictive back swipe, stale after 3 s without progress); nothing of the lock is saved;
+  `healStuckState()` on drag start, resume, home, screen off; `offsetGeneration` + `jumpTo()` retire stale
+  animations. Unverified on device (rare); if it ever happens again, a back swipe or screen off now heals it.
+- **Habits** (`widgets/school/habits/`): `HabitRules` (pure, tested), `HabitStore` (prefs
+  `school_habits`, one StateFlow), `HabitSync` (Schoolhelp note "Návyky <year>" in the private Fach
+  "Návyky", 30 s after a change, only when the content changed, via `BriefRepository.schoolhelpAction`;
+  read_note gives `version` for `write_note base_version`), `HabitReminder` (opt-in evening notification
+  with tick buttons, inexact alarm, rescheduled at every load), `HabitsUi` (home tile `HabitsWidget`
+  type `school_habits`, full view as a dialog growing out of the tile with `RevealShape`, year dot grid,
+  week strip, editor sheet with presets, `HabitsDay.section` on Môj deň). ForkSetup v18 adds the block
+  under the tasks. Gemini's rules point to the habits note. Screenshots: `HabitsScreenshotTest` with a
+  fixed day (`LocalHabitDay`).
+
 ## 5a. Round 22
 
 - Schoolhelp login: `SchoolhelpAuth.token()` refreshes single-flight (Mutex); logout only on

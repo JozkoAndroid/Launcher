@@ -193,11 +193,13 @@ fun HabitsWidget(@Suppress("UNUSED_PARAMETER") widget: de.mm20.launcher2.widgets
         modifier = Modifier.onGloballyPositioned { origin = it.boundsInWindow() },
         onClick = { expanded = true },
     ) {
+        // The longest run going on now: the motivator in the corner.
+        val best = list.maxOfOrNull { HabitRules.streak(it, today) } ?: 0
         CardHeader(
             stringResource(R.string.habits_title),
-            if (todays.isEmpty()) null else stringResource(R.string.habits_today_count, done, todays.size),
+            if (best >= 2) pluralStringResource(R.plurals.habits_streak_short, best, best) + " " + stringResource(R.string.habits_in_a_row) else null,
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
         when {
             list.isEmpty() -> {
                 Text(stringResource(R.string.habits_empty_tile, today.year + if (today.monthValue == 12 && today.dayOfMonth >= 20) 1 else 0), style = MaterialTheme.typography.bodyLarge)
@@ -206,16 +208,27 @@ fun HabitsWidget(@Suppress("UNUSED_PARAMETER") widget: de.mm20.launcher2.widgets
             }
             todays.isEmpty() -> Secondary(stringResource(R.string.habits_rest_day))
             else -> {
+                // The count as the hero number, like the other tiles.
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("$done", style = SchoolFonts.display(36).merge(SchoolTokens.Tabular))
+                    Text(" / ${todays.size}", style = SchoolFonts.display(20).merge(SchoolTokens.Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 4.dp))
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        stringResource(if (done == todays.size) R.string.habits_all_done else R.string.habits_done_today),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (done == todays.size) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
                 SegmentBar(done, todays.size)
                 Spacer(Modifier.height(14.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     for (h in todays) HabitKey(h, today, 48.dp)
                 }
-                Spacer(Modifier.height(10.dp))
                 val open = todays.filter { today !in it.done }
-                if (open.isEmpty()) {
-                    Text(stringResource(R.string.habits_all_done), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                } else {
+                if (open.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
                     Secondary(stringResource(R.string.habits_left, open.joinToString(", ") { it.name }))
                 }
             }
@@ -344,8 +357,13 @@ private fun HabitsExpanded(origin: Rect?, onClose: () -> Unit, onEdit: (Habit) -
     val calm = reducedMotion()
     fun close() {
         scope.launch {
-            progress.animateTo(0f, if (calm) tween(0) else tween(220, easing = SchoolTokens.EnterEasing))
-            onClose()
+            // Always closes, also when the animation is interrupted: an invisible window left open would
+            // catch every touch (the kind of freeze round 37 fixed in the scaffold).
+            try {
+                progress.animateTo(0f, if (calm) tween(0) else tween(220, easing = SchoolTokens.EnterEasing))
+            } finally {
+                onClose()
+            }
         }
     }
     LaunchedEffect(Unit) { progress.animateTo(1f, if (calm) tween(0) else spring(dampingRatio = 0.86f, stiffness = 320f)) }

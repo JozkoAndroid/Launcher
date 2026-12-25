@@ -1189,6 +1189,7 @@
         <item quantity="many">Dnes ešte %d návyku</item>
         <item quantity="other">Dnes ešte %d návykov</item>
     </plurals>
+    <string name="habits_in_a_row">za sebou</string>
     <string name="widget_name_focus">Sústredenie</string>
     <string name="widget_name_appgrid">Aplikácie</string>
     <string name="appgrid_pick">Vybrať aplikácie</string>

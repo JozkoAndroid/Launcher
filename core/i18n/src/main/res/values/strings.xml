@@ -1345,6 +1345,7 @@
         <item quantity="one">%d habit left today</item>
         <item quantity="other">%d habits left today</item>
     </plurals>
+    <string name="habits_in_a_row">in a row</string>
     <string name="widget_name_focus">Focus</string>
     <string name="widget_name_appgrid">Apps</string>
     <string name="appgrid_pick">Choose apps</string>
