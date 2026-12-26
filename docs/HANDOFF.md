@@ -271,6 +271,26 @@ refresh(forceBrief) which flushes first, so waiting tasks go out right after rec
   under the tasks. Gemini's rules point to the habits note. Screenshots: `HabitsScreenshotTest` with a
   fixed day (`LocalHabitDay`).
 
+## Round 38: habits sync, month view, tiles, weekend nudge, brief
+- Sync (`HabitSyncData`, `HabitSync`): state = habits + `deleted` tombstones + `orderAt`; per habit
+  `edited` (definition, later wins) and `changes` (day -> ms of the last tick/untick; later wins, days
+  without a record merge as a union; records older than 120 days dropped). Stored as JSON on the phone
+  (prefs `school_habits` key `state_v2`; round 37's list is migrated) and in Schoolhelp note "Návyky – dáta"
+  (Fach "Návyky") as `NAVYKY-DATA-V1:<base64>:END`. Sync: 20 s after a change, at start, on return (max
+  once a minute): list_notes, read (paged text), merge, write back if different (base_version), plus the
+  readable "Návyky <year>". A read that fails for an existing note aborts (never overwrite unread).
+  `replaceFromSync` merges with the current state again (a tick during a sync stays).
+- Month instead of year (user): `MonthCalendar` (tap a day up to today), `PastMonth` lines, monthly goal
+  (`monthTarget`, JSON "mt"; round 37's yearly number is not carried over).
+- Home tile: grid of per-habit tiles (key, streak hero, name, month count), 2 columns, 3 when wide;
+  confetti (`Confetti`) when the day's last habit is ticked; `tickBurst` also on Môj deň's task rows.
+- Weekend: `LessonContent` shows `HabitNudge` (weakest open habit, `HabitRules.weakest`) instead of the
+  next lesson; falls back to the lesson line when nothing is open.
+- Prehľad: `HabitStore` publishes `HabitRules.briefContext` via `BriefRepository.setHabitContext`;
+  `GeminiWriter` adds it as `habits` (today's brief only) and may mention one habit (weakest; always on
+  free days), unquoted, within the 3 sentences.
+- Tablet: full view up to 1040dp wide, two habit columns from 720dp (`HabitsTabletScreenshotTest`).
+
 ## 5a. Round 22
 
 - Schoolhelp login: `SchoolhelpAuth.token()` refreshes single-flight (Mutex); logout only on

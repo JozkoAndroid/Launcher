@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,7 +74,9 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -188,7 +191,26 @@ fun HabitsWidget(@Suppress("UNUSED_PARAMETER") widget: de.mm20.launcher2.widgets
     var expanded by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Habit?>(null) }
     var adding by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    // Round 38: back on home, fetch what the other device ticked (at most once a minute).
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        HabitSync.pullSoon(context)
+        onPauseOrDispose {}
+    }
+    // Confetti when the last habit of the day is ticked (not when the tile first shows a finished day).
+    val confetti = remember { Animatable(1f) }
+    val calm = reducedMotion()
+    var wasDone by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(done, todays.size) {
+        val before = wasDone
+        wasDone = done
+        if (before != null && before < todays.size && done == todays.size && todays.isNotEmpty() && !calm) {
+            confetti.snapTo(0f)
+            confetti.animateTo(1f, tween(1600, easing = LinearEasing))
+        }
+    }
 
+    Box {
     SchoolCard(
         modifier = Modifier.onGloballyPositioned { origin = it.boundsInWindow() },
         onClick = { expanded = true },
@@ -222,22 +244,96 @@ fun HabitsWidget(@Suppress("UNUSED_PARAMETER") widget: de.mm20.launcher2.widgets
                 }
                 Spacer(Modifier.height(8.dp))
                 SegmentBar(done, todays.size)
-                Spacer(Modifier.height(14.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (h in todays) HabitKey(h, today, 48.dp)
-                }
-                val open = todays.filter { today !in it.done }
-                if (open.isNotEmpty()) {
-                    Spacer(Modifier.height(10.dp))
-                    Secondary(stringResource(R.string.habits_left, open.joinToString(", ") { it.name }))
-                }
+                Spacer(Modifier.height(16.dp))
+                HabitTiles(todays, today)
             }
         }
+    }
+    Confetti({ confetti.value }, Modifier.matchParentSize())
     }
 
     if (expanded) HabitsExpanded(origin, onClose = { expanded = false }, onEdit = { editing = it }, onAdd = { adding = true })
     if (adding) HabitEditorSheet(null, onDismiss = { adding = false })
     editing?.let { h -> HabitEditorSheet(h, onDismiss = { editing = null }) }
+}
+
+/**
+ * Round 38 (user: "the design of multiple of those tiles"): one small tile per habit of today, in the
+ * instrument panel's grid (hairlines between, no boxes): its key to tick, the streak as the hero number,
+ * the name and goal under it. Two columns, three when the block is wide (tablet).
+ */
+@Composable
+private fun HabitTiles(todays: List<Habit>, today: LocalDate) {
+    val line = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val cols = if (maxWidth >= 520.dp) 3 else 2
+        Column {
+            todays.chunked(cols).forEachIndexed { r, row ->
+                if (r > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(line))
+                Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Min)) {
+                    for (c in 0 until cols) {
+                        if (c > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(line))
+                        Box(Modifier.weight(1f).padding(start = if (c > 0) 14.dp else 0.dp, end = if (c < cols - 1) 14.dp else 0.dp, top = 12.dp, bottom = 12.dp)) {
+                            row.getOrNull(c)?.let { HabitTile(it, today) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HabitTile(h: Habit, today: LocalDate) {
+    val streak = HabitRules.streak(h, today)
+    Column {
+        Row(verticalAlignment = Alignment.Top) {
+            HabitKey(h, today, 44.dp)
+            Spacer(Modifier.weight(1f))
+            Column(horizontalAlignment = Alignment.End) {
+                Text("$streak", style = SchoolFonts.display(28).merge(SchoolTokens.Tabular), color = if (streak > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(pluralStringResource(R.plurals.habits_streak_days, streak), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text(h.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        val (d, p) = HabitRules.month(h, today)
+        // The month only; the goal is in the full view (two of them did not fit a half-width tile).
+        Text(stringResource(R.string.habits_month_short, d, p), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/**
+ * The day's last tick (user: "even the confetti, very nice"): ink and accent bits falling and turning
+ * over the block for 1.6 s, drawn only (touches pass through). Nothing when animations are off.
+ */
+@Composable
+private fun Confetti(progress: () -> Float, modifier: Modifier) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val accent = MaterialTheme.colorScheme.primary
+    val bits = remember { List(34) { i -> java.util.Random(i * 31L + 7).let { r -> floatArrayOf(r.nextFloat(), r.nextFloat(), r.nextFloat(), r.nextFloat(), r.nextFloat()) } } }
+    Canvas(modifier) {
+        val p = progress()
+        if (p >= 1f) return@Canvas
+        for ((i, b) in bits.withIndex()) {
+            val start = b[0] * 0.25f
+            val t = ((p - start) / (1f - start)).coerceIn(0f, 1f)
+            if (t <= 0f) continue
+            val x = size.width * (0.1f + 0.8f * b[1]) + sin((t * 6 + b[2] * 6).toDouble()).toFloat() * 14.dp.toPx()
+            // Up first, then down: a short throw and a fall.
+            val y = size.height * 0.35f - (1.2f * t - 2.2f * t * t) * size.height * (0.6f + 0.4f * b[3])
+            val alpha = (1f - t).coerceIn(0f, 1f)
+            val color = if (i % 3 == 0) accent else ink
+            val w = (4f + 3f * b[4]).dp.toPx()
+            if (i % 2 == 0) {
+                drawCircle(color, radius = w / 2.4f, center = Offset(x, y), alpha = alpha)
+            } else {
+                rotate(degrees = t * 540f * (if (b[2] > 0.5f) 1 else -1), pivot = Offset(x, y)) {
+                    drawRect(color, topLeft = Offset(x - w / 2, y - w / 5), size = Size(w, w / 2.5f), alpha = alpha)
+                }
+            }
+        }
+    }
 }
 
 /** One segment per habit of today; filled (the accent) when done. Progress is the accent's one meaning. */
@@ -261,11 +357,16 @@ private fun SegmentBar(done: Int, total: Int, height: Dp = 4.dp) {
  * dots floating up from it (the answer to the tap), with a toggle haptic.
  */
 @Composable
-internal fun HabitKey(h: Habit, day: LocalDate, diameter: Dp, enabled: Boolean = true) {
+internal fun HabitKey(
+    h: Habit,
+    day: LocalDate,
+    diameter: Dp,
+    enabled: Boolean = true,
+    ink: Color = MaterialTheme.colorScheme.onSurface,
+    onInk: Color = MaterialTheme.colorScheme.surface,
+) {
     val done = day in h.done
     val haptic = LocalHapticFeedback.current
-    val ink = MaterialTheme.colorScheme.onSurface
-    val onInk = MaterialTheme.colorScheme.surface
     val accent = MaterialTheme.colorScheme.primary
     val fill by animateFloatAsState(if (done) 1f else 0f, spring(dampingRatio = 0.62f, stiffness = 520f), label = "fill")
     val burst = remember { Animatable(1f) }
@@ -276,19 +377,7 @@ internal fun HabitKey(h: Habit, day: LocalDate, diameter: Dp, enabled: Boolean =
     Box(
         Modifier
             .size(diameter)
-            .drawBehind {
-                // The burst: eight dots rising and fading, mostly upward ("floating").
-                val b = burst.value
-                if (b < 1f) {
-                    val r0 = this.size.minDimension / 2
-                    for (i in 0 until 8) {
-                        val a = -PI / 2 + (i - 3.5) * (PI / 9)
-                        val dist = r0 + b * 22.dp.toPx() + (i % 3) * 3.dp.toPx() * b
-                        val c = center + Offset((cos(a) * dist).toFloat(), (sin(a) * dist).toFloat() - b * 6.dp.toPx())
-                        drawCircle(if (i % 2 == 0) accent else ink, radius = (2.4f - b * 1.2f).dp.toPx(), center = c, alpha = (1f - b) * 0.9f)
-                    }
-                }
-            }
+            .tickBurst({ burst.value }, ink, accent)
             .graphicsLayer { val s = 1f + 0.08f * (fill * (1f - fill) * 4f); scaleX = s; scaleY = s }
             .clip(CircleShape)
             .drawBehind {
@@ -310,6 +399,40 @@ internal fun HabitKey(h: Habit, day: LocalDate, diameter: Dp, enabled: Boolean =
         if (icon != null) Icon(painterResource(icon), null, tint = tint, modifier = Modifier.size(diameter * 0.46f))
         else Text(h.name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = tint)
     }
+}
+
+/**
+ * The answer to a tick (round 37, round 38 also for tasks): eight dots rising from the circle and fading,
+ * mostly upward. [progress] runs 0 to 1; at 1 nothing is drawn.
+ */
+internal fun Modifier.tickBurst(progress: () -> Float, ink: Color, accent: Color): Modifier = drawBehind {
+    val b = progress()
+    if (b < 1f) {
+        val r0 = size.minDimension / 2
+        for (i in 0 until 8) {
+            val a = -PI / 2 + (i - 3.5) * (PI / 9)
+            val dist = r0 + b * 22.dp.toPx() + (i % 3) * 3.dp.toPx() * b
+            val c = center + Offset((cos(a) * dist).toFloat(), (sin(a) * dist).toFloat() - b * 6.dp.toPx())
+            drawCircle(if (i % 2 == 0) accent else ink, radius = (2.4f - b * 1.2f).dp.toPx(), center = c, alpha = (1f - b) * 0.9f)
+        }
+    }
+}
+
+/** A burst to play on a tick: call [play] when something becomes done; nothing when animations are off. */
+internal class TickBurst(private val anim: Animatable<Float, *>, private val scope: kotlinx.coroutines.CoroutineScope, private val calm: Boolean) {
+    val progress: () -> Float = { anim.value }
+    fun play() {
+        if (calm) return
+        scope.launch { anim.snapTo(0f); anim.animateTo(1f, tween(720)) }
+    }
+}
+
+@Composable
+internal fun rememberTickBurst(): TickBurst {
+    val anim = remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
+    val calm = reducedMotion()
+    return remember(calm) { TickBurst(anim, scope, calm) }
 }
 
 @Composable
@@ -388,7 +511,8 @@ private fun HabitsExpanded(origin: Rect?, onClose: () -> Unit, onEdit: (Habit) -
                     .background(Color.Black.copy(alpha = 0.42f))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = ::close)
             )
-            val cardWidth = minOf(maxWidth - 24.dp, 640.dp)
+            // Round 38: wider on a tablet, where the habits sit in two columns.
+            val cardWidth = minOf(maxWidth - 24.dp, if (maxWidth >= 840.dp) 1040.dp else 640.dp)
             val cardLeft = (maxWidth - cardWidth) / 2
             val cardTop = top + 12.dp
             val cardHeight = maxHeight - cardTop - bottom - 12.dp
@@ -420,7 +544,13 @@ private fun HabitsExpanded(origin: Rect?, onClose: () -> Unit, onEdit: (Habit) -
 }
 
 @Composable
-internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd: () -> Unit, calm: Boolean) {
+internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd: () -> Unit, calm: Boolean) = BoxWithConstraints {
+    val wide = maxWidth >= 720.dp
+    ExpandedList(onClose, onEdit, onAdd, calm, wide)
+}
+
+@Composable
+private fun ExpandedList(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd: () -> Unit, calm: Boolean, wide: Boolean) {
     val list = habits()
     val today = rememberToday()
     val todays = HabitRules.forDay(list, today)
@@ -474,8 +604,13 @@ internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd
                     }
                     Spacer(Modifier.height(12.dp))
                 }
-                items(list, key = { it.id }) { h ->
-                    HabitSection(h, today, onEdit = { onEdit(h) })
+                // Tablet (round 38): two habits side by side.
+                val pairs = if (wide) list.chunked(2) else list.map { listOf(it) }
+                items(pairs, key = { row -> row.joinToString("+") { it.id } }) { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
+                        for (h in row) Box(Modifier.weight(1f)) { HabitSection(h, today, onEdit = { onEdit(h) }) }
+                        if (row.size == 1 && wide) Spacer(Modifier.weight(1f))
+                    }
                 }
                 item(key = "add") {
                     Spacer(Modifier.height(20.dp))
@@ -593,18 +728,20 @@ private fun EmptyHabits(onAdd: () -> Unit) {
 }
 
 /**
- * One habit in the full view: key, name and days, the streak as the hero number; this week as seven
- * keys (a forgotten tick can be set afterwards), the last weeks as a dot grid, the numbers of the month
- * and the year. Space and a hairline between habits, no cards inside the card.
+ * One habit in the full view (round 38, user: "a month, not the whole year; then how consistent I was
+ * in past months"): key, name and days, the streak as the hero number; this month as a calendar of dots
+ * (tap a past day to set or clear it); the month's numbers and goal; the past months as one line each.
+ * Space and a hairline between habits, no cards inside the card.
  */
 @Composable
 private fun HabitSection(h: Habit, today: LocalDate, onEdit: () -> Unit) {
     val streak = HabitRules.streak(h, today)
+    val locale = LocalConfiguration.current.locales[0]
     Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)))
         Spacer(Modifier.height(20.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            HabitKey(h, today, 52.dp, enabled = HabitRules.isPlanned(h, today) || today in h.done || true)
+            HabitKey(h, today, 52.dp)
             Spacer(Modifier.width(16.dp))
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onEdit).padding(vertical = 4.dp),
@@ -618,110 +755,148 @@ private fun HabitSection(h: Habit, today: LocalDate, onEdit: () -> Unit) {
                 Text(pluralStringResource(R.plurals.habits_streak_days, streak), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Spacer(Modifier.height(16.dp))
-        WeekStrip(h, today)
-        Spacer(Modifier.height(16.dp))
-        DotGrid(h, today)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(18.dp))
+        val ym = java.time.YearMonth.from(today)
         val (md, mp) = HabitRules.month(h, today)
-        val best = HabitRules.bestStreak(h, today)
-        Secondary(stringResource(R.string.habits_stats, md, mp, best))
-        h.yearTarget?.let { target ->
-            val n = HabitRules.yearCount(h, today.year)
-            Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                ym.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) },
+                style = SchoolFonts.serifDisplay(22), modifier = Modifier.weight(1f),
+            )
+            Text(stringResource(R.string.habits_month_of, md, mp), style = MaterialTheme.typography.labelLarge.merge(SchoolTokens.Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(10.dp))
+        MonthCalendar(h, today)
+        h.monthTarget?.let { target ->
+            Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f))) {
-                    Box(Modifier.fillMaxWidth((n.toFloat() / target).coerceIn(0f, 1f)).fillMaxSize().clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                    Box(Modifier.fillMaxWidth((md.toFloat() / target).coerceIn(0f, 1f)).fillMaxSize().clip(CircleShape).background(MaterialTheme.colorScheme.primary))
                 }
                 Spacer(Modifier.width(12.dp))
-                Text(stringResource(R.string.habits_year_target, n, target, today.year), style = MaterialTheme.typography.labelMedium.merge(SchoolTokens.Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.habits_month_target, md, target), style = MaterialTheme.typography.labelMedium.merge(SchoolTokens.Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-    }
-}
-
-/** Monday to Sunday of this week: done filled, planned ringed, today in the accent; a tap sets or clears. */
-@Composable
-private fun WeekStrip(h: Habit, today: LocalDate) {
-    val start = HabitRules.weekStart(today)
-    val haptic = LocalHapticFeedback.current
-    val ink = MaterialTheme.colorScheme.onSurface
-    val accent = MaterialTheme.colorScheme.primary
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        for (i in 0 until 7) {
-            val day = start.plusDays(i.toLong())
-            val state = HabitRules.state(h, day, today)
-            val future = state == DayState.Future || state == DayState.Before
-            val label = HabitRules.shortDay(day.dayOfWeek)
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                // 44dp to touch, a 38dp circle drawn.
-                Box(
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .drawBehind {
-                            val r = 19.dp.toPx()
-                            when (state) {
-                                DayState.Done -> drawCircle(ink, r)
-                                DayState.Open -> drawCircle(accent, r - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
-                                DayState.Missed -> drawCircle(ink.copy(alpha = 0.32f), r - 0.75.dp.toPx(), style = Stroke(1.5.dp.toPx()))
-                                DayState.Rest -> drawCircle(ink.copy(alpha = 0.12f), r - 0.75.dp.toPx(), style = Stroke(1.dp.toPx()))
-                                else -> {}
-                            }
-                        }
-                        .clickable(enabled = !future, role = Role.Checkbox) {
-                            haptic.performHapticFeedback(if (state == DayState.Done) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
-                            HabitStore.toggle(h.id, day)
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = when (state) {
-                            DayState.Done -> MaterialTheme.colorScheme.surface
-                            DayState.Future, DayState.Before -> ink.copy(alpha = 0.3f)
-                            DayState.Rest -> ink.copy(alpha = 0.45f)
-                            else -> ink
-                        },
-                    )
-                }
-            }
+        Spacer(Modifier.height(10.dp))
+        Secondary(stringResource(R.string.habits_best_run, HabitRules.bestStreak(h, today)))
+        val past = HabitRules.pastMonths(h, today)
+        if (past.isNotEmpty()) {
+            Spacer(Modifier.height(14.dp))
+            for (m in past) PastMonth(h, m, today)
         }
     }
 }
 
 /**
- * The year as a dot matrix (one column per week, Monday on top): every planned day of the year is a speck
- * from the start, so the year to fill is visible; done days turn into ink dots, missed ones stay small and
- * faint, today is the accent ring. Goals for the year, seen as the year.
+ * This month as a calendar (Monday first): each day a 44dp key with its number. Done = filled ink,
+ * missed = a faint ring, a day off = the number alone, today = the accent ring, later days faint. A tap
+ * sets or clears a day up to today (a forgotten tick, fixed afterwards).
  */
 @Composable
-private fun DotGrid(h: Habit, today: LocalDate) {
+private fun MonthCalendar(h: Habit, today: LocalDate) {
+    val ym = java.time.YearMonth.from(today)
+    val first = ym.atDay(1)
+    val lead = first.dayOfWeek.value - 1
+    val cells = lead + ym.lengthOfMonth()
+    val rows = (cells + 6) / 7
     val ink = MaterialTheme.colorScheme.onSurface
     val accent = MaterialTheme.colorScheme.primary
-    val first = LocalDate.of(today.year, 1, 1)
-    val last = LocalDate.of(today.year, 12, 31)
-    val start = HabitRules.weekStart(first)
-    val weeks = ((last.toEpochDay() - start.toEpochDay()) / 7 + 1).toInt()
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cell = maxWidth / weeks
-        Canvas(Modifier.fillMaxWidth().height(cell * 7)) {
-            val c = size.width / weeks
-            for (w in 0 until weeks) for (d in 0 until 7) {
-                val day = start.plusDays((w * 7 + d).toLong())
-                if (day.year != today.year) continue
-                val center = Offset(c * (w + 0.5f), c * (d + 0.5f))
-                when (HabitRules.state(h, day, today)) {
-                    DayState.Done -> drawCircle(ink, radius = c * 0.36f, center = center)
-                    DayState.Missed -> drawCircle(ink.copy(alpha = 0.26f), radius = c * 0.18f, center = center)
-                    DayState.Open -> drawCircle(accent, radius = c * 0.34f, center = center, style = Stroke(1.2.dp.toPx()))
-                    DayState.Future, DayState.Before -> if (day.dayOfWeek in h.days) drawCircle(ink.copy(alpha = 0.12f), radius = c * 0.13f, center = center)
-                    DayState.Rest -> {}
+    val haptic = LocalHapticFeedback.current
+    Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth()) {
+            for (d in DayOfWeek.entries) {
+                Text(
+                    HabitRules.shortDay(d), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center, modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        for (r in 0 until rows) {
+            Row(Modifier.fillMaxWidth()) {
+                for (c in 0 until 7) {
+                    val n = r * 7 + c - lead + 1
+                    Box(Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.Center) {
+                        if (n in 1..ym.lengthOfMonth()) {
+                            val day = ym.atDay(n)
+                            val state = HabitRules.state(h, day, today)
+                            val tappable = state != DayState.Future && state != DayState.Before
+                            Box(
+                                Modifier.size(36.dp).clip(CircleShape)
+                                    .drawBehind {
+                                        val rad = size.minDimension / 2
+                                        when (state) {
+                                            DayState.Done -> drawCircle(ink, rad)
+                                            DayState.Open -> drawCircle(accent, rad - 1.dp.toPx(), style = Stroke(2.dp.toPx()))
+                                            DayState.Missed -> drawCircle(ink.copy(alpha = 0.26f), rad - 0.75.dp.toPx(), style = Stroke(1.5.dp.toPx()))
+                                            else -> {}
+                                        }
+                                    }
+                                    .clickable(enabled = tappable, role = Role.Checkbox) {
+                                        haptic.performHapticFeedback(if (state == DayState.Done) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                                        HabitStore.toggle(h.id, day)
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    "$n",
+                                    style = MaterialTheme.typography.labelMedium.merge(SchoolTokens.Tabular),
+                                    color = when (state) {
+                                        DayState.Done -> MaterialTheme.colorScheme.surface
+                                        DayState.Open -> ink
+                                        DayState.Missed -> ink.copy(alpha = 0.7f)
+                                        DayState.Rest -> ink.copy(alpha = 0.35f)
+                                        DayState.Future, DayState.Before -> ink.copy(alpha = if (day.dayOfWeek in h.days) 0.45f else 0.22f)
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
     }
+}
+
+/** A past month in one line: its name, a bar of the share done, "18 z 22". */
+@Composable
+private fun PastMonth(h: Habit, m: java.time.YearMonth, today: LocalDate) {
+    val locale = LocalConfiguration.current.locales[0]
+    val (d, p) = HabitRules.month(h, m, today)
+    val share = if (p == 0) 0f else d.toFloat() / p
+    Row(Modifier.fillMaxWidth().heightIn(min = 32.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            m.month.getDisplayName(java.time.format.TextStyle.SHORT_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) } +
+                if (m.year != today.year) " " + m.year else "",
+            style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(72.dp),
+        )
+        Box(Modifier.weight(1f).height(4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f))) {
+            Box(Modifier.fillMaxWidth(share.coerceIn(0f, 1f)).fillMaxSize().clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(stringResource(R.string.habits_month_of, d, p), style = MaterialTheme.typography.labelMedium.merge(SchoolTokens.Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.widthIn(min = 52.dp), textAlign = TextAlign.End)
+    }
+}
+
+/**
+ * The weekend nudge on the lesson block (round 38, user: on the weekend, instead of "Monday: Physik",
+ * "one habit that I was not so consistent in"): the weakest open habit with its key, drawn on the
+ * wallpaper in the block's own colours. Null when nothing is open today (the caller shows the lesson).
+ */
+@Composable
+internal fun HabitNudge(today: LocalDate, content: Color, dim: Color): Boolean {
+    val weak = HabitRules.weakest(habits(), today) ?: return false
+    val (d, p) = HabitRules.month(weak, today)
+    Spacer(Modifier.height(10.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        HabitKey(weak, today, 44.dp, ink = content, onInk = if (content.luminance() > 0.5f) Color(0xFF16181C) else Color(0xFFF4F4F6))
+        Spacer(Modifier.width(14.dp))
+        Column {
+            Text(weak.name, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 17.sp), color = content, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(stringResource(R.string.habits_weekend_nudge, d, p), style = MaterialTheme.typography.bodyMedium, color = dim, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+    }
+    return true
 }
 
 // ----------------------------------------------------------------------------------------- editor
@@ -751,7 +926,7 @@ internal fun HabitEditorSheet(habit: Habit?, onDismiss: () -> Unit) {
     var icon by remember { mutableStateOf(habit?.icon ?: HabitIcons.Default) }
     var days by remember { mutableStateOf(habit?.days ?: DayOfWeek.entries.toSet()) }
     var goal by remember { mutableStateOf(habit?.goal ?: "") }
-    var target by remember { mutableStateOf(habit?.yearTarget?.toString() ?: "") }
+    var target by remember { mutableStateOf(habit?.monthTarget?.toString() ?: "") }
     var confirmDelete by remember { mutableStateOf(false) }
     val presetNames = Presets.map { stringResource(it.name) }
     val presetGoals = Presets.map { p -> p.goal?.let { stringResource(it) } ?: "" }
@@ -834,8 +1009,8 @@ internal fun HabitEditorSheet(habit: Habit?, onDismiss: () -> Unit) {
             )
             Spacer(Modifier.height(10.dp))
             androidx.compose.material3.OutlinedTextField(
-                target, { v -> target = v.filter { it.isDigit() }.take(3) }, singleLine = true,
-                label = { Text(stringResource(R.string.habits_year_count, LocalDate.now().let { it.year + if (it.monthValue == 12 && it.dayOfMonth >= 20) 1 else 0 })) },
+                target, { v -> target = v.filter { it.isDigit() }.take(2) }, singleLine = true,
+                label = { Text(stringResource(R.string.habits_month_count)) },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(20.dp))
@@ -844,7 +1019,7 @@ internal fun HabitEditorSheet(habit: Habit?, onDismiss: () -> Unit) {
                     onClick = {
                         val t = target.toIntOrNull()?.takeIf { it > 0 }
                         if (habit == null) HabitStore.add(name, icon, days, goal, t)
-                        else HabitStore.update(habit.copy(name = name.trim(), icon = icon, days = days, goal = goal.trim(), yearTarget = t))
+                        else HabitStore.update(habit.copy(name = name.trim(), icon = icon, days = days, goal = goal.trim(), monthTarget = t))
                         onDismiss()
                     },
                     enabled = name.isNotBlank() && days.isNotEmpty(),
@@ -868,6 +1043,9 @@ internal fun HabitEditorSheet(habit: Habit?, onDismiss: () -> Unit) {
  * each. A tap ticks it, like a task.
  */
 internal object HabitsDay {
+    /** For "Môj deň"'s own rows: the tick burst on their circle. */
+    fun Modifier.burst(b: TickBurst, ink: Color, accent: Color): Modifier = this.tickBurst(b.progress, ink, accent)
+
     fun LazyListScope.section(today: LocalDate, list: List<Habit>, title: @Composable () -> Unit) {
         val todays = HabitRules.forDay(list, today)
         if (todays.isEmpty()) return

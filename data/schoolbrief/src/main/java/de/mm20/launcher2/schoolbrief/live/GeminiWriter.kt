@@ -36,13 +36,14 @@ internal class GeminiWriter(private val apiKey: String, private val model: Strin
         tasks: List<SchoolTask>,
         daysOff: List<DayOff>,
         candidates: Map<String, List<NewsCandidate>>,
+        habits: String? = null,
     ): Result? {
         val urls = candidates.values.flatten().mapTo(HashSet()) { it.url }
         val overdue = BriefLogic.visibleTasks(tasks, today).filter { it.overdue }.map { it.task.title }
         var feedback: String? = null
         repeat(2) {
             val answer = try {
-                ask(request(today, tomorrow, tasks, daysOff, candidates, feedback))
+                ask(request(today, tomorrow, tasks, daysOff, candidates, feedback, habits))
             } catch (e: Exception) {
                 lastProblem = "request failed: ${e.message}"; return null
             }
@@ -96,7 +97,9 @@ internal class GeminiWriter(private val apiKey: String, private val model: Strin
                 "Z kandidátov vyber po jednej správe: sk (najdôležitejšia správa zo Slovenska; nie krimi ani bulvár), " +
                 "eu (prednostne Európsky parlament a EÚ vo vzťahu k Slovensku, inak inštitúcie EÚ), " +
                 "tech (najdôležitejšia technologická správa; nie veda, zdravie ani zábava), " +
-                "aviation (lietadlá, aerolinky, letiská; nie videá ani zoznamy). Titulok a url skopíruj presne."
+                "aviation (lietadlá, aerolinky, letiská; nie videá ani zoznamy). Titulok a url skopíruj presne. " +
+                "Ak je pole habits, môžeš v rámci tých istých najviac 3 viet krátko spomenúť jeden návyk, najlepšie ten najmenej pravidelný, " +
+                "pokojne a bez výčitiek (napr. koľko z koľkých tento mesiac); cez víkend a voľno ho spomeň vždy. Názov návyku nedávaj do úvodzoviek."
 
         private fun dayWord(today: LocalDate, d: LocalDate, sk: Locale): String = when (val n = java.time.temporal.ChronoUnit.DAYS.between(today, d)) {
             0L -> "dnes"
@@ -111,12 +114,15 @@ internal class GeminiWriter(private val apiKey: String, private val model: Strin
             daysOff: List<DayOff>,
             candidates: Map<String, List<NewsCandidate>>,
             feedback: String?,
+            habits: String? = null,
         ): JsonObject {
             val sk = Locale.forLanguageTag("sk")
             val day = if (tomorrow) today.plusDays(1) else today
             val input = buildJsonObject {
                 put("today", "$today (${today.dayOfWeek.getDisplayName(TextStyle.FULL, sk)})")
                 put("day", if (tomorrow) "zajtra, $day" else "dnes, $day")
+                // Round 38: the student's habits of today (only when the brief is about today).
+                if (!tomorrow && !habits.isNullOrBlank()) put("habits", habits)
                 putJsonArray("days_off") { daysOff.forEach { add(buildJsonObject { put("title", it.title); put("start", it.start); put("end", it.end) }) } }
                 // Same order and overdue rule as the Tasks block, so the brief never contradicts it.
                 putJsonArray("tasks") {

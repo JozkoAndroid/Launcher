@@ -156,7 +156,11 @@ internal fun LessonContent(
                 }
                 is LessonState.DayOver -> FreeHero(stringResource(R.string.lesson_day_over), s.next, today, dim)
                 is LessonState.DayOff -> FreeHero(s.title, s.next, today, dim)
-                is LessonState.Weekend -> FreeHero(stringResource(R.string.lesson_weekend), s.next, today, dim)
+                // Round 38 (user): on the weekend the weakest open habit instead of Monday's first lesson.
+                is LessonState.Weekend -> {
+                    HeroTitle(stringResource(R.string.lesson_weekend))
+                    if (!de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitNudge(today, content, dim)) FreeHero(null, s.next, today, dim)
+                }
             }
             if (recording != null) {
                 Spacer(Modifier.height(8.dp))
@@ -194,8 +198,8 @@ private fun HeroLine(text: String, color: androidx.compose.ui.graphics.Color) {
 }
 
 @Composable
-private fun FreeHero(title: String, next: NextSchoolDay?, today: LocalDate, dim: androidx.compose.ui.graphics.Color) {
-    HeroTitle(title)
+private fun FreeHero(title: String?, next: NextSchoolDay?, today: LocalDate, dim: androidx.compose.ui.graphics.Color) {
+    title?.let { HeroTitle(it) }
     next?.let {
         HeroLine(
             stringResource(R.string.lesson_next_day, dueLabel(it.date, today, null).replaceFirstChar { c -> c.titlecase() }, it.first.subject, it.first.start),

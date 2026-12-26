@@ -117,6 +117,10 @@ class LiveDataTest {
         // The request carries the schema and both prompts.
         val req = GeminiWriter.request(today, false, tasks, emptyList(), emptyMap(), "brief has 4 sentences, max 3").toString()
         assertTrue(req.contains("responseSchema") && req.contains("previous_answer_rejected_because") && req.contains("sobota"))
+        // Round 38: today's habits go with a brief about today, not with one about tomorrow.
+        val habits = "Cvičenie: dnes ešte nie, séria 0, tento mesiac 3 z 9, najmenej pravidelný"
+        assertTrue(GeminiWriter.request(today, false, tasks, emptyList(), emptyMap(), null, habits).toString().contains("najmenej pravidelný"))
+        assertTrue(!GeminiWriter.request(today, true, tasks, emptyList(), emptyMap(), null, habits).toString().contains("najmenej pravidelný"))
     }
 
     @Test

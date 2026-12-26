@@ -41,8 +41,8 @@ class HabitsScreenshotTest {
     }
 
     private val sample = listOf(
-        Habit("r", "Čítanie", "book", DayOfWeek.entries.toSet(), "20 strán", 300, LocalDate.parse("2027-01-01"),
-            days("2027-01-01", "2027-01-21", skip = setOf("2027-01-07", "2027-01-08"))),
+        Habit("r", "Čítanie", "book", DayOfWeek.entries.toSet(), "20 strán", 25, LocalDate.parse("2026-12-01"),
+            days("2026-12-01", "2027-01-21", skip = setOf("2026-12-09", "2026-12-14", "2026-12-15", "2026-12-24", "2027-01-07", "2027-01-08"))),
         Habit("g", "Cvičenie", "fitness", setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY), "30 min", null, LocalDate.parse("2027-01-01"),
             setOf("2027-01-01", "2027-01-04", "2027-01-06", "2027-01-11", "2027-01-13", "2027-01-15", "2027-01-18", "2027-01-20").map(LocalDate::parse).toSet()),
         Habit("l", "Nemčina slovíčka", "language", DayOfWeek.entries.toSet(), "15 min", null, LocalDate.parse("2027-01-10"),
@@ -99,6 +99,26 @@ class HabitsScreenshotTest {
         Frame(false, sample) {
             Box(Modifier.fillMaxSize().padding(12.dp).background(MaterialTheme.colorScheme.surfaceContainer)) {
                 ExpandedContent(onClose = {}, onEdit = {}, onAdd = {}, calm = true)
+            }
+        }
+    }
+
+    /** Saturday: the lesson block shows the weakest habit instead of Monday's first lesson. */
+    @Test
+    fun weekendNudge() = paparazzi.snapshot {
+        Frame(true, sample) {
+            Column(Modifier.padding(16.dp)) {
+                val sat = LocalDate.parse("2027-01-23")
+                CompositionLocalProvider(
+                    LocalHabitDay provides sat,
+                    de.mm20.launcher2.ui.locals.LocalPreferDarkContentOverWallpaper provides false,
+                    de.mm20.launcher2.ui.theme.transparency.LocalTransparencyScheme provides de.mm20.launcher2.ui.theme.transparency.TransparencyScheme(background = 0.85f, surface = 0f, elevatedSurface = 1f),
+                ) {
+                    de.mm20.launcher2.ui.launcher.widgets.school.LessonContent(
+                        de.mm20.launcher2.schoolbrief.SampleFeed.create(sat, java.time.OffsetDateTime.parse("2027-01-23T10:00:00+01:00")),
+                        java.time.LocalDateTime.parse("2027-01-23T10:00"),
+                    )
+                }
             }
         }
     }

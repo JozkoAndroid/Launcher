@@ -323,6 +323,10 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
         status.value = BriefStatus.NeedsLogin
     }
 
+    override fun setHabitContext(text: String?) {
+        prefs.edit().putString(KeyHabits, text).apply()
+    }
+
     override fun setGeminiKey(key: String?) {
         secrets.put(SecretStore.GeminiKey, key?.trim()?.takeIf { it.isNotEmpty() })
         hasGeminiKey.value = secrets.get(SecretStore.GeminiKey) != null
@@ -368,7 +372,7 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
                 val candidates = runCatching { NewsSource.fetch(nowZ) }.getOrDefault(emptyMap())
                 val key = secrets.get(SecretStore.GeminiKey)
                 val tomorrow = BriefRules.coversTomorrow(nowZ.toLocalTime())
-                val ai = if (key != null && briefDue) GeminiWriter(key).write(today, tomorrow, parts.tasks, parts.daysOff, candidates) else null
+                val ai = if (key != null && briefDue) GeminiWriter(key).write(today, tomorrow, parts.tasks, parts.daysOff, candidates, prefs.getString(KeyHabits, null)) else null
                 if (ai != null) {
                     brief = ai.brief; news = ai.news; isTemplate = false
                 } else if (briefDue || wasTemplate) {
@@ -415,6 +419,7 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
         private const val Tag = "SchoolBrief"
         private const val KeyDataAt = "data_at"
         private const val KeyBriefAt = "brief_at"
+        private const val KeyHabits = "habit_context"
         private const val KeyBriefIsTemplate = "brief_is_template"
         private const val DataMaxAgeMs = 15 * 60_000L
         private const val RetryMs = 5 * 60_000L

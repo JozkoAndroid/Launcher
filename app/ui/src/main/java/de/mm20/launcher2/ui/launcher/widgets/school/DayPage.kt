@@ -355,6 +355,10 @@ private fun TodoLine(t: Todo, onTodo: (String, Boolean) -> Unit) {
 @Composable
 private fun CheckLine(text: String, done: Boolean, meta: String?, onToggle: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
     val ring by animateColorAsState(if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, label = "ring")
+    // Round 38: the habits' burst on a tick, here too.
+    val burst = de.mm20.launcher2.ui.launcher.widgets.school.habits.rememberTickBurst()
+    val ink = MaterialTheme.colorScheme.onSurface
+    val accent = MaterialTheme.colorScheme.primary
     val label = stringResource(if (done) R.string.day_mark_open else R.string.task_done)
     Row(
         Modifier
@@ -362,13 +366,15 @@ private fun CheckLine(text: String, done: Boolean, meta: String?, onToggle: () -
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .clip(RoundedCornerShape(SchoolTokens.ItemRadius))
-            .clickable(role = Role.Checkbox, onClick = onToggle)
+            .clickable(role = Role.Checkbox) { if (!done) burst.play(); onToggle() }
             .semantics { contentDescription = "$label: $text" }
             .padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(22.dp).clip(CircleShape)
+            Modifier.size(22.dp)
+                .then(with(de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitsDay) { Modifier.burst(burst, ink, accent) })
+                .clip(CircleShape)
                 .then(if (done) Modifier.background(ring) else Modifier.border(2.dp, ring, CircleShape)),
             contentAlignment = Alignment.Center,
         ) {

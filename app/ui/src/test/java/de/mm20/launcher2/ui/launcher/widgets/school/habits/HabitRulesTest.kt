@@ -12,7 +12,7 @@ class HabitRulesTest {
     private val mwf = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY)
     private fun d(s: String) = LocalDate.parse(s)
     // 2027-01-04 is a Monday.
-    private fun gym(vararg done: String) = Habit("g", "Cvičenie", "fitness", mwf, "30 min", 120, created = d("2027-01-01"), done = done.map(::d).toSet())
+    private fun gym(vararg done: String) = Habit("g", "Cvičenie", "fitness", mwf, "30 min", 12, created = d("2027-01-01"), done = done.map(::d).toSet())
 
     @Test
     fun streakSkipsDaysOffAndKeepsTodayOpen() {
@@ -80,6 +80,36 @@ class HabitRulesTest {
         assertTrue(html.contains("<h1>Návyky 2027</h1>"))
         assertTrue(html.contains("Cvičenie &lt;ráno&gt;"))
         assertTrue(html.contains("Január: 4, 8 (2 z 4)"))
-        assertTrue(html.contains("za rok: 2 z 120"))
+        assertTrue(html.contains("cieľ: 12× za mesiac"))
+    }
+
+    // Round 38.
+    @Test
+    fun pastMonthsAndMonthNumbers() {
+        val h = gym("2027-01-04", "2027-02-01", "2027-03-01").copy(created = d("2026-12-15"))
+        val today = d("2027-03-02")
+        assertEquals(listOf("2027-02", "2027-01", "2026-12"), HabitRules.pastMonths(h, today).map { it.toString() })
+        // February 2027: 12 Mon/Wed/Fri, one done.
+        assertEquals(1 to 12, HabitRules.month(h, java.time.YearMonth.of(2027, 2), today))
+    }
+
+    @Test
+    fun weakestIsTheLeastRegularOpenOne() {
+        val today = d("2027-01-15") // Friday
+        val read = Habit("r", "Čítanie", created = d("2027-01-01"), done = (1..14).map { d("2027-01-%02d".format(it)) }.toSet())
+        val gym = gym("2027-01-04")
+        assertEquals("g", HabitRules.weakest(listOf(read, gym), today)?.id)
+        // Done today: no longer a candidate.
+        assertEquals("r", HabitRules.weakest(listOf(read, HabitRules.toggle(gym, today)), today)?.id)
+        assertEquals(null, HabitRules.weakest(listOf(HabitRules.toggle(read, today)), today))
+    }
+
+    @Test
+    fun briefContextNamesTheWeakest() {
+        val today = d("2027-01-15")
+        val text = HabitRules.briefContext(listOf(gym("2027-01-04"), Habit("r", "Čítanie", created = d("2027-01-01"), done = setOf(today))), today)!!
+        assertTrue(text, text.contains("Cvičenie (30 min): dnes ešte nie") && text.contains("najmenej pravidelný"))
+        assertTrue(text, text.contains("Čítanie: dnes už splnené"))
+        assertEquals(null, HabitRules.briefContext(listOf(gym()), d("2027-01-16")))
     }
 }

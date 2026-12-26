@@ -12,92 +12,125 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import org.json.JSONArray
-import org.json.JSONObject
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.util.UUID
 
 /**
- * The habits, on the phone (preferences "school_habits", JSON), one list for the whole app: the home
- * tile, the expanded view and "Môj deň" all read [habits]. Every change is saved at once and copied to
- * Schoolhelp a little later ([HabitSync]).
+ * The habits, on the phone (preferences "school_habits"), one state for the whole app: the home tile, the
+ * full view, "Môj deň", the weekend nudge and the brief all read [habits]. Every change is saved at once
+ * and merged with Schoolhelp a little later ([HabitSync]); what other devices changed comes in the same way.
  */
 object HabitStore {
     private const val Prefs = "school_habits"
+    private const val KeyState = "state_v2"
     private var context: Context? = null
-    private val state = MutableStateFlow<List<Habit>>(emptyList())
+    private val state = MutableStateFlow(HabitState())
+    private val list = MutableStateFlow<List<Habit>>(emptyList())
 
-    val habits: StateFlow<List<Habit>> get() = state.asStateFlow()
+    /** The habits in order; updated in the same call as every change (no lag of a frame). */
+    val habits: StateFlow<List<Habit>> = list.asStateFlow()
+
+    internal fun current(): HabitState = state.value
 
     private var previewing = false
 
     /** Screenshots and previews: these habits, nothing read or saved. */
     internal fun preview(list: List<Habit>) {
         previewing = true
-        state.value = list
+        state.value = HabitState(list)
+        this.list.value = list
     }
 
-    /** Reads the saved habits once per process. */
+    /** Reads the saved habits once per process, then fetches what other devices changed. */
     @Synchronized
     fun load(context: Context) {
         if (this.context != null || previewing) return
         this.context = context.applicationContext
-        state.value = runCatching { decode(prefs()?.getString("habits", null)) }
-            .onFailure { Log.w("Habits", "unreadable habits", it) }
-            .getOrDefault(emptyList())
+        val prefs = prefs()
+        state.value = runCatching {
+            prefs?.getString(KeyState, null)?.let { HabitSyncData.decode(it) }
+                // Round 37's format (one night old): the list only.
+                ?: HabitState(decodeV1(prefs?.getString("habits", null)))
+        }.onFailure { Log.w("Habits", "unreadable habits", it) }.getOrDefault(HabitState())
+        list.value = state.value.habits
         // The evening nudge's alarm does not survive a reboot; the launcher starts right after one.
         HabitReminder.load(context)
         HabitReminder.schedule(context)
+        HabitSync.pullSoon(context, force = true)
+        publishBriefContext()
     }
 
     private fun prefs() = context?.getSharedPreferences(Prefs, Context.MODE_PRIVATE)
 
-    private fun change(f: (List<Habit>) -> List<Habit>) {
-        val next = f(state.value)
-        state.value = next
-        prefs()?.edit()?.putString("habits", encode(next))?.apply()
+    private fun save(s: HabitState) {
+        state.value = s
+        list.value = s.habits
+        prefs()?.edit()?.putString(KeyState, HabitSyncData.encode(s))?.apply()
+    }
+
+    @Synchronized
+    private fun change(f: (HabitState) -> HabitState) {
+        save(f(state.value))
         context?.let {
             HabitSync.schedule(it)
             HabitReminder.refreshIfShown(it)
         }
+        publishBriefContext()
     }
 
-    fun toggle(id: String, day: LocalDate = LocalDate.now()) = change { list -> list.map { if (it.id == id) HabitRules.toggle(it, day) else it } }
-
-    fun add(name: String, icon: String, days: Set<DayOfWeek>, goal: String, yearTarget: Int?) = change { list ->
-        list + Habit(UUID.randomUUID().toString(), name.trim(), icon, days, goal.trim(), yearTarget, created = LocalDate.now())
+    /**
+     * A merge brought changes from another device: saved, shown, nothing sent back (the sync does that).
+     * Merged once more with the state of this moment: a tick made while the sync ran is newer and stays.
+     */
+    @Synchronized
+    internal fun replaceFromSync(s: HabitState) {
+        save(HabitSyncData.merge(state.value, s))
+        context?.let { HabitReminder.refreshIfShown(it) }
+        publishBriefContext()
     }
 
-    fun update(h: Habit) = change { list -> list.map { if (it.id == h.id) h else it } }
+    private fun now() = System.currentTimeMillis()
 
-    fun delete(id: String) = change { list -> list.filter { it.id != id } }
+    fun toggle(id: String, day: LocalDate = LocalDate.now()) = change { s ->
+        s.copy(habits = s.habits.map { if (it.id == id) HabitRules.toggle(it, day, now()) else it })
+    }
 
-    fun move(id: String, by: Int) = change { list ->
+    fun add(name: String, icon: String, days: Set<DayOfWeek>, goal: String, monthTarget: Int?) = change { s ->
+        val h = Habit(UUID.randomUUID().toString(), name.trim(), icon, days, goal.trim(), monthTarget, created = LocalDate.now(), edited = now())
+        s.copy(habits = s.habits + h, orderAt = now())
+    }
+
+    fun update(h: Habit) = change { s -> s.copy(habits = s.habits.map { if (it.id == h.id) h.copy(edited = now()) else it }) }
+
+    fun delete(id: String) = change { s -> s.copy(habits = s.habits.filter { it.id != id }, deleted = s.deleted + (id to now()), orderAt = now()) }
+
+    fun move(id: String, by: Int) = change { s ->
+        val list = s.habits
         val i = list.indexOfFirst { it.id == id }
         val j = (i + by).coerceIn(0, list.lastIndex)
-        if (i < 0 || i == j) list else list.toMutableList().apply { add(j, removeAt(i)) }
+        if (i < 0 || i == j) s else s.copy(habits = list.toMutableList().apply { add(j, removeAt(i)) }, orderAt = now())
     }
 
-    internal fun encode(list: List<Habit>): String = JSONArray().apply {
-        for (h in list) put(
-            JSONObject()
-                .put("id", h.id).put("name", h.name).put("icon", h.icon)
-                .put("days", JSONArray(h.days.map { it.value }.sorted()))
-                .put("goal", h.goal).put("target", h.yearTarget ?: 0)
-                .put("created", h.created.toString())
-                .put("done", JSONArray(h.done.map { it.toString() }.sorted()))
-        )
-    }.toString()
+    /** Hands today's habits to the brief writer, so the Prehľad can mention one (round 38). */
+    private fun publishBriefContext() {
+        if (previewing) return
+        val text = HabitRules.briefContext(state.value.habits, LocalDate.now())
+        runCatching { org.koin.core.context.GlobalContext.get().get<BriefRepository>().setHabitContext(text) }
+    }
 
-    internal fun decode(raw: String?): List<Habit> {
+    /** Round 37's storage (org.json list), read once when upgrading. */
+    private fun decodeV1(raw: String?): List<Habit> {
         if (raw.isNullOrBlank()) return emptyList()
         val arr = JSONArray(raw)
         return (0 until arr.length()).mapNotNull { i ->
@@ -112,7 +145,8 @@ object HabitStore {
                 icon = o.optString("icon").takeIf { it in HabitIcons.keys } ?: HabitIcons.Default,
                 days = days,
                 goal = o.optString("goal"),
-                yearTarget = o.optInt("target", 0).takeIf { it > 0 },
+                // The yearly number of round 37 does not carry over as a monthly one.
+                monthTarget = null,
                 created = runCatching { LocalDate.parse(o.optString("created")) }.getOrDefault(LocalDate.now()),
                 done = done,
             )
@@ -121,79 +155,157 @@ object HabitStore {
 }
 
 /**
- * Round 37 (user: habits also in Schoolhelp): one note per year, "Návyky 2027" in the private Fach
- * "Návyky", rewritten 30 s after the last change. Schoolhelp has no habit feature; a note is what the
- * student and their Claude chat can read. Runs through the launcher's existing Schoolhelp client
- * ([BriefRepository.schoolhelpAction]), so the connection code is untouched. Offline or logged out: it
- * tries again at the next change or the next launch.
+ * Round 38 (user: "sync across my tablet and my phone"): two notes in the private Fach "Návyky":
+ * "Návyky – dáta" holds the state as one token ([HabitSyncData]); every launcher reads it, merges, and
+ * writes it back when its merge differs. "Návyky <year>" is the readable summary for the student and
+ * Claude. All through the launcher's existing Schoolhelp client ([BriefRepository.schoolhelpAction]), so
+ * the connection code is untouched. Runs 20 s after a change, at start and when the launcher comes back
+ * (at most once a minute); offline or logged out it simply tries again then.
  */
 object HabitSync {
     const val Folder = "Návyky"
-    private const val DelayMs = 30_000L
+    const val DataNote = "Návyky – dáta"
+    private const val PushDelayMs = 20_000L
+    private const val PullEveryMs = 60_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var job: Job? = null
+    private val mutex = Mutex()
+    private var pushJob: Job? = null
+    private var lastPull = 0L
     private var folderReady = false
 
-    /** When the note was last written (ms), or 0; and the last problem, for the expanded view. */
+    /** When Schoolhelp last had the same state (ms), or 0; and the last problem, for the full view. */
     val lastSynced = MutableStateFlow(0L)
     val lastProblem = MutableStateFlow<String?>(null)
 
     fun noteName(year: Int) = "Návyky $year"
 
+    /** After a change here. */
     @Synchronized
-    fun schedule(context: Context, delayMs: Long = DelayMs) {
+    fun schedule(context: Context, delayMs: Long = PushDelayMs) {
         val app = context.applicationContext
-        job?.cancel()
-        job = scope.launch {
+        pushJob?.cancel()
+        pushJob = scope.launch {
             delay(delayMs)
-            push(app)
+            sync(app)
         }
     }
 
-    private suspend fun push(context: Context) {
+    /** At start and on return: picks up what other devices changed (at most once a minute). */
+    fun pullSoon(context: Context, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastPull < PullEveryMs) return
+        lastPull = now
+        val app = context.applicationContext
+        scope.launch { delay(if (force) 3_000L else 500L); sync(app) }
+    }
+
+    private suspend fun sync(context: Context) = mutex.withLock {
+        val brief = runCatching { org.koin.core.context.GlobalContext.get().get<BriefRepository>() }.getOrNull() ?: return@withLock
         val prefs = context.getSharedPreferences("school_habits", Context.MODE_PRIVATE)
-        val habits = HabitStore.habits.value
-        val today = LocalDate.now()
-        val html = HabitRules.noteHtml(habits, today)
-        // Same content as last time (also the date line): nothing to write.
-        val hash = html.hashCode()
-        if (prefs.getInt("synced_hash", 0) == hash && prefs.getInt("synced_year", 0) == today.year) {
-            lastSynced.value = prefs.getLong("synced_at", 0L)
-            return
-        }
-        if (habits.isEmpty() && prefs.getInt("synced_year", 0) == 0) return
-        val brief = runCatching { org.koin.core.context.GlobalContext.get().get<BriefRepository>() }.getOrNull() ?: return
-        val name = noteName(today.year)
-        runCatching {
-            if (!folderReady) {
-                val folders = brief.schoolhelpAction("list_folders", buildJsonObject { put("limit", 200) })
-                val names = folders["items"]?.jsonArray?.mapNotNull { (it.jsonObject["name"] as? JsonPrimitive)?.contentOrNull }.orEmpty()
-                if (Folder !in names) brief.schoolhelpAction("notes.create_folder", buildJsonObject { put("name", Folder) })
-                folderReady = true
+        // One retry: a second device may have written between our read and our write (version conflict).
+        var attempt = 0
+        while (true) {
+            val result = runCatching { syncOnce(brief, prefs) }
+            if (result.isSuccess) {
+                val now = System.currentTimeMillis()
+                prefs.edit().putLong("synced_at", now).apply()
+                lastSynced.value = now
+                lastProblem.value = null
+                return@withLock
             }
-            // Replacing needs the note's version; no version = the note does not exist yet.
-            val version = runCatching {
-                brief.schoolhelpAction("read_note", buildJsonObject { put("folder", Folder); put("name", name); put("format", "outline"); put("limit", 200) })
-            }.getOrNull()?.get("version")?.let { (it as? JsonPrimitive)?.contentOrNull }
+            val e = result.exceptionOrNull()
+            Log.w("Habits", "Schoolhelp sync failed", e)
+            if (attempt++ >= 1) {
+                lastProblem.value = e?.message?.take(120) ?: e?.javaClass?.simpleName
+                return@withLock
+            }
+            delay(1_500L)
+        }
+    }
+
+    private suspend fun syncOnce(brief: BriefRepository, prefs: android.content.SharedPreferences) {
+        val today = LocalDate.now()
+        if (!folderReady) {
+            val folders = brief.schoolhelpAction("list_folders", buildJsonObject { put("limit", 200) })
+            if (Folder !in names(folders)) {
+                // Nothing to share yet and no folder: do not create an empty Fach.
+                if (HabitStore.current().habits.isEmpty() && HabitStore.current().deleted.isEmpty()) return
+                brief.schoolhelpAction("notes.create_folder", buildJsonObject { put("name", Folder) })
+            }
+            folderReady = true
+        }
+        val notes = names(brief.schoolhelpAction("list_notes", buildJsonObject { put("folder", Folder); put("limit", 200) }))
+
+        // 1. Read the shared state. A read that fails for a note that exists stops here (never overwrite
+        //    another device's ticks with ours unread).
+        var version: String? = null
+        val remote: HabitState? = if (DataNote in notes) {
+            val (text, v) = readAll(brief, DataNote)
+            version = v
+            HabitSyncData.unwrap(text)?.let { HabitSyncData.decode(it) }
+        } else null
+
+        // 2. Merge; show what came from elsewhere.
+        val local = HabitStore.current()
+        val merged = if (remote != null) HabitSyncData.merge(local, remote) else local
+        val mergedJson = HabitSyncData.encode(merged, today)
+        if (mergedJson != HabitSyncData.encode(local, today)) HabitStore.replaceFromSync(merged)
+
+        // 3. Write back when Schoolhelp's copy differs.
+        if (merged.habits.isEmpty() && merged.deleted.isEmpty() && remote == null) return
+        if (remote == null || mergedJson != HabitSyncData.encode(remote, today)) {
             brief.schoolhelpAction("write_note", buildJsonObject {
-                put("folder", Folder); put("name", name); put("html", html)
+                put("folder", Folder); put("name", DataNote)
+                put("html", "<p>Údaje návykov pre spúšťač (synchronizácia medzi zariadeniami). Nemeň tento zápis; ak ho zmažeš, spúšťač ho zapíše znova.</p><p>" + HabitSyncData.wrap(mergedJson) + "</p>")
                 version?.let { put("base_version", it) }
             })
-            if (version == null) {
-                brief.schoolhelpAction("notes.set_context", buildJsonObject {
-                    put("folder", Folder); put("name", name)
-                    put("about", "Návyky a ciele študenta na rok ${today.year} a ich plnenie po dňoch, zapisuje spúšťač v telefóne.")
-                    put("sources", buildJsonArray { add(buildJsonObject { put("kind", "other"); put("ref", "Spúšťač: sledovanie návykov") }) })
-                })
-            }
-        }.onSuccess {
-            val now = System.currentTimeMillis()
-            prefs.edit().putInt("synced_hash", hash).putInt("synced_year", today.year).putLong("synced_at", now).apply()
-            lastSynced.value = now
-            lastProblem.value = null
-        }.onFailure {
-            Log.w("Habits", "Schoolhelp sync failed", it)
-            lastProblem.value = it.message?.take(120) ?: it.javaClass.simpleName
+            if (DataNote !in notes) setContext(brief, DataNote, "Dáta návykov pre spúšťač v telefóne a tablete (synchronizácia), nie na čítanie.")
+        }
+
+        // 4. The readable summary, when its text changed.
+        val name = noteName(today.year)
+        val html = HabitRules.noteHtml(merged.habits, today)
+        val hash = html.hashCode()
+        if (prefs.getInt("summary_hash", 0) != hash || prefs.getInt("summary_year", 0) != today.year || name !in notes) {
+            val v = if (name in notes) runCatching {
+                brief.schoolhelpAction("read_note", buildJsonObject { put("folder", Folder); put("name", name); put("format", "outline"); put("limit", 200) })
+            }.getOrNull()?.get("version")?.let { (it as? JsonPrimitive)?.contentOrNull } else null
+            brief.schoolhelpAction("write_note", buildJsonObject {
+                put("folder", Folder); put("name", name); put("html", html)
+                v?.let { put("base_version", it) }
+            })
+            if (name !in notes) setContext(brief, name, "Návyky a ciele študenta na rok ${today.year} a ich plnenie po dňoch, zapisuje spúšťač.")
+            prefs.edit().putInt("summary_hash", hash).putInt("summary_year", today.year).apply()
+        }
+    }
+
+    /** A note's whole text (pages of 12 000 characters) and its version. */
+    private suspend fun readAll(brief: BriefRepository, name: String): Pair<String, String?> {
+        val sb = StringBuilder()
+        var offset = 0
+        var version: String? = null
+        repeat(20) {
+            val r = brief.schoolhelpAction("read_note", buildJsonObject {
+                put("folder", Folder); put("name", name); put("format", "text"); put("offset", offset); put("limit", 12000)
+            })
+            if (version == null) version = (r["version"] as? JsonPrimitive)?.contentOrNull
+            sb.append((r["text"] as? JsonPrimitive)?.contentOrNull.orEmpty())
+            val next = (r["next_offset"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+            if (next == null || next <= offset) return sb.toString() to version
+            offset = next
+        }
+        return sb.toString() to version
+    }
+
+    private fun names(r: JsonObject): List<String> =
+        ((r["items"] ?: r["notes"]) as? JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull }
+
+    private suspend fun setContext(brief: BriefRepository, name: String, about: String) {
+        runCatching {
+            brief.schoolhelpAction("notes.set_context", buildJsonObject {
+                put("folder", Folder); put("name", name); put("about", about)
+                put("sources", buildJsonArray { add(buildJsonObject { put("kind", "other"); put("ref", "Spúšťač: sledovanie návykov") }) })
+            })
         }
     }
 }

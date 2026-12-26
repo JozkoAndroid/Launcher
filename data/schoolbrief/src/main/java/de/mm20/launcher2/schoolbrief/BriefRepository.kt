@@ -76,6 +76,12 @@ interface BriefRepository {
     /** stoff.read for one Fach (folder name as in the timetable); null when offline or unknown. */
     suspend fun studyContext(folder: String): StudyContext? = null
 
+    /**
+     * Round 38: today's habits in words (from the launcher's habit tracker), for the brief writer; null =
+     * none today. Kept on the phone until the next brief.
+     */
+    fun setHabitContext(text: String?) {}
+
     /** Round 33: one Schoolhelp action for the chat (read_test, list_events, …), all result pages joined. */
     suspend fun schoolhelpAction(action: String, arguments: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonObject = error("offline")
 

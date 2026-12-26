@@ -1290,15 +1290,12 @@
     <string name="habits_rest_day">Nothing planned today</string>
     <string name="habits_all_done">All done today</string>
     <string name="habits_done_today">done today</string>
-    <string name="habits_left">Left: %1$s</string>
     <string name="habits_add">Add habit</string>
     <string name="habits_done_state">done</string>
     <string name="habits_open_state">not done</string>
     <string name="habits_year_day">%1$d · day %2$d of %3$d</string>
     <string name="habits_empty_title">What do you want to do regularly?</string>
     <string name="habits_empty_text">Pick one to three habits and the days you do them. Fewer, but every week, lasts longer.</string>
-    <string name="habits_stats">This month %1$d of %2$d · best run %3$d</string>
-    <string name="habits_year_target">%1$d of %2$d in %3$d</string>
     <string name="habits_sync_done">Also saved in Schoolhelp (Návyky) · %1$s</string>
     <string name="habits_sync_waiting">Will be saved to Schoolhelp when it is reachable</string>
     <string name="habits_sync_info">Saved on the phone and in Schoolhelp (Návyky)</string>
@@ -1310,7 +1307,6 @@
     <string name="habits_every_day">Every day</string>
     <string name="habits_weekdays">Weekdays</string>
     <string name="habits_goal">Goal (optional), e.g. 20 pages</string>
-    <string name="habits_year_count">How many times in %1$d (optional)</string>
     <string name="habits_save">Save</string>
     <string name="habits_delete">Delete</string>
     <string name="habits_delete_confirm">Really delete</string>
@@ -1346,6 +1342,12 @@
         <item quantity="other">%d habits left today</item>
     </plurals>
     <string name="habits_in_a_row">in a row</string>
+    <string name="habits_month_short">%1$d of %2$d this month</string>
+    <string name="habits_month_of">%1$d of %2$d</string>
+    <string name="habits_month_target">%1$d of %2$d a month</string>
+    <string name="habits_best_run">Best run %1$d</string>
+    <string name="habits_month_count">How many times a month (optional)</string>
+    <string name="habits_weekend_nudge">This month %1$d of %2$d, the weekend is a good time</string>
     <string name="widget_name_focus">Focus</string>
     <string name="widget_name_appgrid">Apps</string>
     <string name="appgrid_pick">Choose apps</string>

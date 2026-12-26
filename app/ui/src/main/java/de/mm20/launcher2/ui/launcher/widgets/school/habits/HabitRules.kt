@@ -9,7 +9,9 @@ import java.util.Locale
 /**
  * One habit (round 37, user: "a motivator, a habit tracker for my goals in 2027: reading, working out,
  * on days I set"). [days]: the weekdays it is planned for. [goal]: free text shown with it ("20 strán").
- * [yearTarget]: how many times in the year, if the user set a number. [done]: the days it was done.
+ * [monthTarget]: how many times a month, if the user set a number (round 38: a month, not the year).
+ * [done]: the days it was done. Sync (round 38): [edited] = when the definition last changed (ms),
+ * [changes] = when each recent day was ticked or unticked (ms), so devices agree on un-ticks.
  */
 data class Habit(
     val id: String,
@@ -17,9 +19,11 @@ data class Habit(
     val icon: String = HabitIcons.Default,
     val days: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
     val goal: String = "",
-    val yearTarget: Int? = null,
+    val monthTarget: Int? = null,
     val created: LocalDate,
     val done: Set<LocalDate> = emptySet(),
+    val edited: Long = 0L,
+    val changes: Map<LocalDate, Long> = emptyMap(),
 )
 
 /** What a day is for a habit, for the dot grid and the week strip. */
@@ -76,12 +80,15 @@ object HabitRules {
     }
 
     /** Done / planned in the current month, up to today (a tick on a day off counts as an extra done). */
-    fun month(h: Habit, today: LocalDate): Pair<Int, Int> {
-        val start = YearMonth.from(today).atDay(1)
+    fun month(h: Habit, today: LocalDate): Pair<Int, Int> = month(h, YearMonth.from(today), today)
+
+    /** Done / planned in [ym]: a past month whole, the current one up to today, a future one empty. */
+    fun month(h: Habit, ym: YearMonth, today: LocalDate): Pair<Int, Int> {
+        val last = if (YearMonth.from(today) == ym) today else ym.atEndOfMonth()
         var planned = 0
         var done = 0
-        var d = start
-        while (!d.isAfter(today)) {
+        var d = ym.atDay(1)
+        while (!d.isAfter(last)) {
             if (isPlanned(h, d)) planned++
             if (d in h.done) done++
             d = d.plusDays(1)
@@ -89,12 +96,53 @@ object HabitRules {
         return done to maxOf(planned, done)
     }
 
+    /** The months before the current one since the habit started, newest first, at most [max]. */
+    fun pastMonths(h: Habit, today: LocalDate, max: Int = 6): List<YearMonth> {
+        val start = YearMonth.from(h.created)
+        val out = mutableListOf<YearMonth>()
+        var m = YearMonth.from(today).minusMonths(1)
+        while (!m.isBefore(start) && out.size < max) { out += m; m = m.minusMonths(1) }
+        return out
+    }
+
+    /**
+     * The habit to nudge (round 38, user: on the weekend, "the habit I was not so consistent in"): of the
+     * habits planned today and not done yet, the one with the lowest share done this month; ties go to the
+     * shorter streak. Null when there is nothing open today.
+     */
+    fun weakest(habits: List<Habit>, today: LocalDate): Habit? = habits
+        .filter { isPlanned(it, today) && today !in it.done }
+        .minWithOrNull(compareBy<Habit>({ h -> month(h, today.minusDays(1)).let { (d, p) -> if (p == 0) 1f else d.toFloat() / p } }, { streak(it, today) }))
+
+    /**
+     * What the daily brief may say about habits (round 38, user: habits "in the Prehľad text"): today's
+     * plan with streaks and month numbers, the weakest marked. Plain Slovak for the model; null = none today.
+     */
+    fun briefContext(habits: List<Habit>, today: LocalDate): String? {
+        val todays = forDay(habits, today)
+        if (todays.isEmpty()) return null
+        val weak = weakest(habits, today)
+        return todays.joinToString("; ") { h ->
+            val (d, p) = month(h, today)
+            buildString {
+                append(h.name)
+                if (h.goal.isNotBlank()) append(" (").append(h.goal).append(")")
+                append(if (today in h.done) ": dnes už splnené" else ": dnes ešte nie")
+                append(", séria ").append(streak(h, today))
+                append(", tento mesiac ").append(d).append(" z ").append(p)
+                if (h.id == weak?.id) append(", najmenej pravidelný")
+            }
+        }
+    }
+
     fun yearCount(h: Habit, year: Int): Int = h.done.count { it.year == year }
 
     /** The habits planned for [day] (or already ticked that day), in the user's order. */
     fun forDay(habits: List<Habit>, day: LocalDate): List<Habit> = habits.filter { isPlanned(it, day) || day in it.done }
 
-    fun toggle(h: Habit, day: LocalDate): Habit = h.copy(done = if (day in h.done) h.done - day else h.done + day)
+    /** Ticks or unticks [day] and notes when ([at], ms), so a sync knows which device changed it last. */
+    fun toggle(h: Habit, day: LocalDate, at: Long = System.currentTimeMillis()): Habit =
+        h.copy(done = if (day in h.done) h.done - day else h.done + day, changes = h.changes + (day to at))
 
     /** Day of the year and the year's length: "deň 3 z 365". */
     fun yearDay(today: LocalDate): Pair<Int, Int> = today.dayOfYear to today.lengthOfYear()
@@ -135,7 +183,7 @@ object HabitRules {
             val meta = listOfNotNull(
                 daysLabel(h.days),
                 h.goal.takeIf { it.isNotBlank() }?.let { "cieľ: " + esc(it) },
-                h.yearTarget?.let { "za rok: ${yearCount(h, year)} z $it" },
+                h.monthTarget?.let { "cieľ: $it× za mesiac" },
             )
             sb.append("<p>").append(meta.joinToString(" · ")).append("</p>")
             val (md, mp) = month(h, today)
