@@ -29,6 +29,9 @@ data class HabitState(
     val orderAt: Long = 0L,
 )
 
+/** The shared note exists but cannot be read: sync stops and nothing is written. */
+class UnreadableHabits(message: String) : Exception(message)
+
 /**
  * Sync (round 38, user: "the same habits on my tablet and my phone"). Each launcher keeps its own copy
  * and merges with the copy in the Schoolhelp note "Návyky dáta":
@@ -42,6 +45,7 @@ data class HabitState(
 object HabitSyncData {
     const val Marker = "NAVYKY-DATA-V1:"
     const val End = ":END"
+    const val Version = 1
 
     /** Change times older than this are dropped; such days merge as a union (both devices agree by then). */
     private const val KeepChangesDays = 120L
@@ -78,7 +82,7 @@ object HabitSyncData {
     fun encode(s: HabitState, now: LocalDate = LocalDate.now()): String {
         val keepFrom = now.minusDays(KeepChangesDays)
         val o = buildJsonObject {
-            put("v", 1)
+            put("v", Version)
             put("orderAt", s.orderAt)
             putJsonObject("deleted") { s.deleted.toSortedMap().forEach { (k, v) -> put(k, v) } }
             putJsonArray("habits") {
@@ -99,6 +103,25 @@ object HabitSyncData {
             }
         }
         return o.toString()
+    }
+
+    /**
+     * The state in the shared note's text, for a note that exists. Null only for an empty note (nothing to
+     * lose). Anything else that cannot be read in full throws [UnreadableHabits]: before round 39 a damaged
+     * note, or one from a newer launcher, counted as "nothing there" and was written over.
+     */
+    fun readNote(text: String): HabitState? {
+        if (text.isBlank()) return null
+        val json = unwrap(text) ?: throw UnreadableHabits("Poznámka s návykmi v Schoolhelp sa nedá prečítať. Neprepisujem ju.")
+        val o = runCatching { Json.parseToJsonElement(json).jsonObject }.getOrNull()
+        val v = (o?.get("v") as? JsonPrimitive)?.intOrNull
+        if (v != null && v > Version) throw UnreadableHabits("Návyky uložila novšia verzia spúšťača. Aktualizuj aj tento.")
+        val state = decode(json)
+        // Every habit in the note must have been understood, or writing back would delete the rest.
+        if (o == null || state == null || (o["habits"] as? JsonArray)?.size != state.habits.size) {
+            throw UnreadableHabits("Návyky v Schoolhelp sú poškodené. Neprepisujem ich.")
+        }
+        return state
     }
 
     fun decode(json: String): HabitState? = runCatching {

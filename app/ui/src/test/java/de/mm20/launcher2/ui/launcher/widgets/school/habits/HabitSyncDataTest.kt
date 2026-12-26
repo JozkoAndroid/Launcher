@@ -81,4 +81,28 @@ class HabitSyncDataTest {
         assertEquals(json, HabitSyncData.unwrap(text))
         assertEquals(null, HabitSyncData.unwrap("nothing here"))
     }
+
+    // Round 39: a note that exists but cannot be read must stop the sync, never count as "nothing there".
+    private fun refused(text: String) = assertTrue(text.take(40), runCatching { HabitSyncData.readNote(text) }.exceptionOrNull() is UnreadableHabits)
+
+    @Test
+    fun aGoodNoteIsReadAndAnEmptyOneIsNothing() {
+        val s = HabitState(listOf(h("r", done = setOf("2027-01-02")), h("n")))
+        assertEquals(s, HabitSyncData.readNote("Text\n" + HabitSyncData.wrap(HabitSyncData.encode(s))))
+        assertEquals(null, HabitSyncData.readNote("  \n"))
+    }
+
+    @Test
+    fun damagedNotesAreRefused() {
+        val token = HabitSyncData.wrap(HabitSyncData.encode(HabitState(listOf(h("r")))))
+        refused("Údaje návykov, ale bez zápisu")
+        refused(token.dropLast(HabitSyncData.End.length + 8)) // cut off
+        refused(HabitSyncData.Marker + "###" + HabitSyncData.End)
+        refused(HabitSyncData.wrap("{\"v\":1,\"habits\":"))
+        refused(HabitSyncData.wrap("{\"v\":1}"))
+        refused(HabitSyncData.wrap("{\"v\":1,\"habits\":[7]}")) // one habit not understood
+    }
+
+    @Test
+    fun aNewerFormatIsRefused() = refused(HabitSyncData.wrap("{\"v\":2,\"habits\":[]}"))
 }

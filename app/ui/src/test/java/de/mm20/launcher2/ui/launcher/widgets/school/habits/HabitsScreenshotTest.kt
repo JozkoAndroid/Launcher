@@ -60,6 +60,7 @@ class HabitsScreenshotTest {
             CompositionLocalProvider(
                 androidx.compose.ui.platform.LocalInspectionMode provides true,
                 LocalHabitDay provides today,
+                androidx.compose.material3.LocalContentColor provides scheme.onSurface,
                 androidx.activity.compose.LocalActivityResultRegistryOwner provides object : androidx.activity.result.ActivityResultRegistryOwner {
                     override val activityResultRegistry = object : androidx.activity.result.ActivityResultRegistry() {
                         override fun <I, O> onLaunch(requestCode: Int, contract: androidx.activity.result.contract.ActivityResultContract<I, O>, input: I, options: androidx.core.app.ActivityOptionsCompat?) {}

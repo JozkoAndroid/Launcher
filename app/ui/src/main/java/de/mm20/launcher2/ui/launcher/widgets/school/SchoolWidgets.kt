@@ -125,16 +125,16 @@ internal fun LessonContent(
     val dim = content.copy(alpha = 0.78f)
     val today = now.toLocalDate()
     CompositionLocalProvider(LocalContentColor provides content) {
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(SchoolTokens.ItemRadius))
-                .clickable(role = Role.Button) { Links.openSchoolhelp(context) }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-        ) {
+        // Round 39: only the lesson itself opens Schoolhelp. The whole block used to, so a tap just beside
+        // Pause, Stop or a habit's circle opened Schoolhelp instead.
+        val open = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(SchoolTokens.ItemRadius))
+            .clickable(role = Role.Button) { Links.openSchoolhelp(context) }
+        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
             val state = BriefLogic.lessonState(f, now)
             when (val s = state) {
-                is LessonState.InLesson -> {
+                is LessonState.InLesson -> Column(open.padding(horizontal = 16.dp)) {
                     HeroTitle(s.current.subject)
                     val left = runCatching { ChronoUnit.MINUTES.between(now.toLocalTime(), java.time.LocalTime.parse(s.current.end)).coerceAtLeast(0) }.getOrDefault(0L)
                     HeroLine(stringResource(R.string.lesson_until_left, s.current.end, left.toInt()), content)
@@ -145,7 +145,7 @@ internal fun LessonContent(
                         HeroLine(stringResource(R.string.lesson_next_at, it.subject, it.start), dim)
                     }
                 }
-                is LessonState.Upcoming -> {
+                is LessonState.Upcoming -> Column(open.padding(horizontal = 16.dp)) {
                     HeroTitle(s.next.subject)
                     HeroLine(stringResource(R.string.lesson_starts_at, s.next.start), content)
                     // In a break the ruler shows where the day stands; before school it shows the day ahead.
@@ -154,19 +154,23 @@ internal fun LessonContent(
                         DayRuler(it, now.toLocalTime(), content)
                     }
                 }
-                is LessonState.DayOver -> FreeHero(stringResource(R.string.lesson_day_over), s.next, today, dim)
-                is LessonState.DayOff -> FreeHero(s.title, s.next, today, dim)
+                is LessonState.DayOver -> Column(open.padding(horizontal = 16.dp)) { FreeHero(stringResource(R.string.lesson_day_over), s.next, today, dim) }
+                is LessonState.DayOff -> Column(open.padding(horizontal = 16.dp)) { FreeHero(s.title, s.next, today, dim) }
                 // Round 38 (user): on the weekend the weakest open habit instead of Monday's first lesson.
                 is LessonState.Weekend -> {
-                    HeroTitle(stringResource(R.string.lesson_weekend))
-                    if (!de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitNudge(today, content, dim)) FreeHero(null, s.next, today, dim)
+                    Column(open.padding(horizontal = 16.dp)) { HeroTitle(stringResource(R.string.lesson_weekend)) }
+                    Column(Modifier.padding(horizontal = 16.dp)) {
+                        if (!de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitNudge(today, content, dim)) FreeHero(null, s.next, today, dim)
+                    }
                 }
             }
             if (recording != null) {
                 Spacer(Modifier.height(8.dp))
                 // The subject only when it is not already the big title.
                 val shown = (state as? LessonState.InLesson)?.current?.subject ?: (state as? LessonState.Upcoming)?.next?.subject
-                RecordingRow(recording.copy(subject = recording.subject.takeIf { it != shown }.orEmpty()), onPause, onStop, content)
+                Box(Modifier.padding(horizontal = 16.dp)) {
+                    RecordingRow(recording.copy(subject = recording.subject.takeIf { it != shown }.orEmpty()), onPause, onStop, content)
+                }
             }
         }
     }

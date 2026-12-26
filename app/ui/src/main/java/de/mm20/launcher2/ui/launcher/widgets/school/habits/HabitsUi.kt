@@ -816,11 +816,17 @@ private fun MonthCalendar(h: Habit, today: LocalDate) {
             Row(Modifier.fillMaxWidth()) {
                 for (c in 0 until 7) {
                     val n = r * 7 + c - lead + 1
-                    Box(Modifier.weight(1f).height(44.dp), contentAlignment = Alignment.Center) {
-                        if (n in 1..ym.lengthOfMonth()) {
-                            val day = ym.atDay(n)
-                            val state = HabitRules.state(h, day, today)
-                            val tappable = state != DayState.Future && state != DayState.Before
+                    val day = if (n in 1..ym.lengthOfMonth()) ym.atDay(n) else null
+                    val state = day?.let { HabitRules.state(h, it, today) }
+                    // Round 39: the whole cell takes the tap, not only the drawn circle.
+                    val tap = if (day != null && state != DayState.Future && state != DayState.Before) {
+                        Modifier.clip(RoundedCornerShape(14.dp)).clickable(role = Role.Checkbox) {
+                            haptic.performHapticFeedback(if (state == DayState.Done) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                            HabitStore.toggle(h.id, day)
+                        }
+                    } else Modifier
+                    Box(Modifier.weight(1f).height(44.dp).then(tap), contentAlignment = Alignment.Center) {
+                        if (day != null && state != null) {
                             Box(
                                 Modifier.size(36.dp).clip(CircleShape)
                                     .drawBehind {
@@ -831,10 +837,6 @@ private fun MonthCalendar(h: Habit, today: LocalDate) {
                                             DayState.Missed -> drawCircle(ink.copy(alpha = 0.26f), rad - 0.75.dp.toPx(), style = Stroke(1.5.dp.toPx()))
                                             else -> {}
                                         }
-                                    }
-                                    .clickable(enabled = tappable, role = Role.Checkbox) {
-                                        haptic.performHapticFeedback(if (state == DayState.Done) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
-                                        HabitStore.toggle(h.id, day)
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -984,17 +986,23 @@ internal fun HabitEditorSheet(habit: Habit?, onDismiss: () -> Unit) {
             Spacer(Modifier.height(18.dp))
             Text(stringResource(R.string.habits_days), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth()) {
                 for (d in DayOfWeek.entries) {
                     val on = d in days
+                    // Seven equal cells, 48 dp high: the gaps between the circles take taps too (round 39).
                     Box(
-                        Modifier.size(40.dp).clip(CircleShape)
-                            .background(if (on) ink else Color.Transparent)
-                            .border(1.dp, ink.copy(alpha = if (on) 0f else 0.2f), CircleShape)
+                        Modifier.weight(1f).height(48.dp).clip(RoundedCornerShape(16.dp))
                             .clickable(role = Role.Checkbox) { days = if (on) days - d else days + d },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(HabitRules.shortDay(d), style = MaterialTheme.typography.labelMedium, color = if (on) MaterialTheme.colorScheme.surface else ink)
+                        Box(
+                            Modifier.size(40.dp).clip(CircleShape)
+                                .background(if (on) ink else Color.Transparent)
+                                .border(1.dp, ink.copy(alpha = if (on) 0f else 0.2f), CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(HabitRules.shortDay(d), style = MaterialTheme.typography.labelMedium, color = if (on) MaterialTheme.colorScheme.surface else ink)
+                        }
                     }
                 }
             }

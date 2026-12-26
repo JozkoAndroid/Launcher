@@ -216,7 +216,7 @@ object HabitSync {
             }
             val e = result.exceptionOrNull()
             Log.w("Habits", "Schoolhelp sync failed", e)
-            if (attempt++ >= 1) {
+            if (attempt++ >= 1 || e is UnreadableHabits) {
                 lastProblem.value = e?.message?.take(120) ?: e?.javaClass?.simpleName
                 return@withLock
             }
@@ -243,7 +243,7 @@ object HabitSync {
         val remote: HabitState? = if (DataNote in notes) {
             val (text, v) = readAll(brief, DataNote)
             version = v
-            HabitSyncData.unwrap(text)?.let { HabitSyncData.decode(it) }
+            HabitSyncData.readNote(text)
         } else null
 
         // 2. Merge; show what came from elsewhere.
@@ -295,7 +295,7 @@ object HabitSync {
             if (next == null || next <= offset) return sb.toString() to version
             offset = next
         }
-        return sb.toString() to version
+        error("Poznámka $name je príliš dlhá.")
     }
 
     private fun names(r: JsonObject): List<String> =

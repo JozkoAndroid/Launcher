@@ -291,6 +291,28 @@ refresh(forceBrief) which flushes first, so waiting tasks go out right after rec
   free days), unquoted, within the 3 sentences.
 - Tablet: full view up to 1040dp wide, two habit columns from 720dp (`HabitsTabletScreenshotTest`).
 
+## Round 39: sync safety, tap areas, swipe blur; new design agreed as mockups
+
+Fixes (code):
+- **Habit sync never writes over a note it cannot read** (`HabitSyncData.readNote`, `UnreadableHabits`): damaged,
+  cut off, newer format (`v` > 1) or a habit not understood stops the sync with a message in the habits view.
+  Before, such a note counted as "nothing there" and was replaced. Only an empty note is filled again.
+- **Lesson block**: only the lesson itself opens Schoolhelp. Pause, Stop and the weekend habit sit outside that area.
+- **Habits**: a day in the month calendar takes taps on its whole cell; weekday buttons in the editor are 48 dp high with no gaps.
+- **Swipe blur** (`WallpaperBlur`, `blurStep`): 6 steps per swipe, read outside composition. It went to the window
+  server and recomposed on every frame. Found by reading code; the gain is not measured on a device.
+
+Design (mockups approved in direction, NOT built yet; user: "don't be drastic", "easy to access"):
+- Domov: the moment with one action, 3 school tasks, habits, one news row, folders, [+ | Všetko | focus], dock with an all-apps button.
+- `Všetko`: a sheet with every feature and its live value plus search, so everything is at most two taps away.
+- Warnings (data, steps, Instagram, lunch) slide in at the top only when their rule fires. Open: Instagram's daily limit (today it shows from 1 minute).
+- Own wallpaper instead of flat colours; one thing at a time, no side by side.
+- Order: Domov, Môj deň, Moje + apps, habits + focus, Čo teraz + Zavrieť deň, Abi-Stand, JezoDrive, tablet. Keep a way back to the old home.
+- Abi-Stand has a read-only forecast link: `GET /api/forecast/<token>` gives ok, name, grade, points, maxPoints, eI, maxEI,
+  eII, maxEII, passed, exams, examAssumption, gradesLoadedAt; a wrong token gives 404. **The link is a secret**: pasted once by
+  the user, kept in `SecretStore`, never in this repo. It has no points per subject, so no exact what-if per subject.
+- A separate TV app is planned; its handoff was given to the user as a file.
+
 ## 5a. Round 22
 
 - Schoolhelp login: `SchoolhelpAuth.token()` refreshes single-flight (Mutex); logout only on
