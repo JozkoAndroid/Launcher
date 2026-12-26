@@ -1,0 +1,65 @@
+package de.mm20.launcher2.ui.launcher.widgets.school.home
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import app.cash.paparazzi.DeviceConfig
+import app.cash.paparazzi.Paparazzi
+import com.android.resources.Density
+import de.mm20.launcher2.schoolbrief.Recording
+import de.mm20.launcher2.schoolbrief.SchoolTask
+import de.mm20.launcher2.ui.R
+import de.mm20.launcher2.ui.launcher.widgets.school.ContextItem
+import de.mm20.launcher2.ui.launcher.widgets.school.context.ContextCard
+import org.junit.Rule
+import org.junit.Test
+import java.time.LocalDateTime
+
+/** Round 40: the new home on the Fold's cover screen (360 x 926dp), in the situations of a day. */
+class HomeScreenshotTest {
+    @get:Rule
+    val paparazzi = Paparazzi(
+        deviceConfig = DeviceConfig.PIXEL_5.copy(screenWidth = 990, screenHeight = 2546, xdpi = 440, ydpi = 440, density = Density.create(440), locale = "sk"),
+        theme = "android:Theme.Material.NoActionBar",
+        maxPercentDifference = 0.1,
+    )
+    private fun at(t: String) = LocalDateTime.parse(t)
+
+    @Test
+    fun afternoon() = paparazzi.snapshot { HomeFrame.Home(at("2026-11-10T16:20")) }
+
+    @Test
+    fun lessonRecorded_instagram() = paparazzi.snapshot {
+        HomeFrame.Home(at("2026-11-10T09:10"), warning = ContextCard.Instagram(45), recording = Recording("Physik", false, 1834))
+    }
+
+    @Test
+    fun bright_longTitle_music() = paparazzi.snapshot {
+        HomeFrame.Home(
+            at("2026-11-10T17:20"), light = true, warning = ContextCard.MobileData(2_900_000_000, 3_500_000_000, HomeFrame.day.plusDays(8)),
+            feed = HomeFrame.feed.copy(tasks = HomeFrame.feed.tasks.filter { it.id == "s1" }), music = ContextCard.Music("Bohemian Rhapsody", "Queen", true),
+        )
+    }
+
+    @Test
+    fun evening_nothing() = paparazzi.snapshot {
+        HomeFrame.Home(at("2026-11-10T21:40"), feed = HomeFrame.feed.copy(tasks = emptyList<SchoolTask>()), habits = emptyList())
+    }
+
+    @Test
+    fun functions() = paparazzi.snapshot {
+        HomeFrame.Theme {
+            Box(Modifier.padding(horizontal = 8.dp, vertical = 40.dp)) {
+                FunctionsContent(
+                    SchoolFunctions,
+                    listOf(
+                        ContextItem("test", "", value = "3 dni", label = "do testu: Bio"), ContextItem("data", "", value = "1,3 GB", short = "Mobilné dáta"),
+                        ContextItem("lunch", "", value = "Menu Z2", label = "Obed"), ContextItem("nameday", "", value = "Bohumír", label = "Meniny"),
+                        ContextItem("steps", "", value = "3 120", short = "Kroky"), ContextItem("instagram", "", value = "12 min", short = "Instagram"),
+                    ),
+                ) {}
+            }
+        }
+    }
+}

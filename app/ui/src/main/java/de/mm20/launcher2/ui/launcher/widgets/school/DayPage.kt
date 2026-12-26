@@ -112,6 +112,11 @@ fun DayPage(
     val today by vm.today.collectAsState()
     LaunchedEffect(now) { vm.refresh() }
     var mode by rememberSaveable { mutableStateOf(DayBarMode.Task) }
+    // Round 40: a function on the apps page or home may ask for a mode (focus, ask).
+    val asked by de.mm20.launcher2.ui.launcher.widgets.school.home.DayRequest.mode.collectAsState()
+    LaunchedEffect(asked) {
+        asked?.let { mode = it; de.mm20.launcher2.ui.launcher.widgets.school.home.DayRequest.mode.value = null }
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     // Rechecked on every return to the launcher (the user grants it in system settings).
     var canBlock by androidx.compose.runtime.remember { mutableStateOf(FocusGuard.canBlock(context)) }

@@ -160,7 +160,7 @@ internal fun rememberToday(): LocalDate {
 
 /** Whether the user turned animations off (Android's animator scale 0): then nothing floats. */
 @Composable
-private fun reducedMotion(): Boolean {
+internal fun reducedMotion(): Boolean {
     val context = LocalContext.current
     return remember {
         android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -168,10 +168,20 @@ private fun reducedMotion(): Boolean {
 }
 
 @Composable
-private fun habits(): List<Habit> {
+internal fun habits(): List<Habit> {
     val context = LocalContext.current
     remember { HabitStore.load(context) }
     return HabitStore.habits.collectAsState().value
+}
+
+/** The full view with its editor, opened from anywhere (round 40: the home row and the functions grid). */
+@Composable
+internal fun HabitsFull(adding: Boolean = false, onClose: () -> Unit) {
+    var editing by remember { mutableStateOf<Habit?>(null) }
+    var add by remember { mutableStateOf(adding) }
+    if (!adding) HabitsExpanded(null, onClose = onClose, onEdit = { editing = it }, onAdd = { add = true })
+    if (add) HabitEditorSheet(null, onDismiss = { add = false; if (adding) onClose() })
+    editing?.let { h -> HabitEditorSheet(h, onDismiss = { editing = null }) }
 }
 
 // ------------------------------------------------------------------------------------------ home tile

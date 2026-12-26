@@ -71,6 +71,8 @@ data class ContextSettings(
     val cycleDays: Long = 30,
     val stepsGoal: Long = 8000,
     val stepsAfter: LocalTime = LocalTime.of(15, 0),
+    /** Minutes a day on Instagram before the launcher says something (the user's choice, round 40). */
+    val instagramLimit: Long = 30,
 )
 
 object ContextRules {
@@ -89,7 +91,7 @@ object ContextRules {
     fun urgent(c: ContextCard, now: LocalTime, s: ContextSettings): Boolean = when (c) {
         is ContextCard.MobileData -> showData(c.usedBytes, s)
         is ContextCard.Steps -> showSteps(now, c.steps, s)
-        is ContextCard.Instagram -> showInstagram(c.minutes)
+        is ContextCard.Instagram -> showInstagram(c.minutes, s)
         is ContextCard.TestSoon -> c.days <= UrgentTestDays
         else -> true
     }
@@ -98,7 +100,7 @@ object ContextRules {
 
     fun showSteps(now: LocalTime, steps: Long, s: ContextSettings): Boolean = !now.isBefore(s.stepsAfter) && steps < s.stepsGoal
 
-    fun showInstagram(minutes: Long): Boolean = minutes >= 1
+    fun showInstagram(minutes: Long, s: ContextSettings): Boolean = minutes >= s.instagramLimit
 
     /** "--11-07" (no year) and "2009-11-07" both match 7 November; Feb 29 birthdays show on Feb 28 in other years. */
     fun isBirthdayToday(contactDate: String, today: LocalDate): Boolean {

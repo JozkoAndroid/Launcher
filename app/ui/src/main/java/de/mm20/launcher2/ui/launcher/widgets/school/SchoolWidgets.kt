@@ -177,7 +177,7 @@ internal fun LessonContent(
 }
 
 @Composable
-private fun wallpaperShadow(content: androidx.compose.ui.graphics.Color) =
+internal fun wallpaperShadow(content: androidx.compose.ui.graphics.Color) =
     androidx.compose.ui.graphics.Shadow(
         androidx.compose.ui.graphics.Color.Black.copy(alpha = if (content.luminance() > 0.5f) 0.35f else 0f), blurRadius = 12f,
     )
@@ -579,20 +579,24 @@ internal fun contextItem(c: ContextCard, locale: Locale, vm: ContextVM?): Contex
                 "data", stringResource(R.string.context_mobile_data, gb(c.usedBytes), gb(c.planBytes)), R.drawable.data_usage_24px, onClick = open,
                 value = used, label = stringResource(R.string.glance_data_of, gb(c.planBytes)) + until,
                 progress = if (c.planBytes > 0) (c.usedBytes.toFloat() / c.planBytes).coerceIn(0f, 1f) else null,
+            short = stringResource(R.string.chip_name_data),
             )
         }
         is ContextCard.Birthday -> ContextItem(
             "birthday:${c.contactId}", stringResource(R.string.context_birthday, c.name), R.drawable.cake_24px, onClick = open,
             value = c.name, label = stringResource(R.string.chip_name_birthday),
+            short = stringResource(R.string.chip_name_birthday),
         )
         is ContextCard.Steps -> ContextItem(
             "steps", stringResource(R.string.context_steps, nf.format(c.steps), nf.format(c.goal)), R.drawable.directions_walk_24px, onClick = open,
             value = nf.format(c.steps), label = stringResource(R.string.glance_steps_goal, nf.format(c.goal)),
             progress = if (c.goal > 0) (c.steps.toFloat() / c.goal).coerceIn(0f, 1f) else null,
+            short = stringResource(R.string.chip_name_steps),
         )
         is ContextCard.Instagram -> ContextItem(
             "instagram", stringResource(R.string.context_instagram_today, nf.format(c.minutes)), R.drawable.timer_24px,
             value = "${nf.format(c.minutes)} min", label = stringResource(R.string.glance_instagram),
+            short = stringResource(R.string.fn_instagram),
         )
         is ContextCard.TestSoon -> ContextItem(
             "test:${c.title}",
@@ -614,6 +618,7 @@ internal fun contextItem(c: ContextCard, locale: Locale, vm: ContextVM?): Contex
         is ContextCard.Chats -> ContextItem(
             "chats", pluralStringResource(R.plurals.context_chats, c.unread, c.unread), R.drawable.chat_24px, onClick = open,
             value = c.unread.toString(), label = stringResource(R.string.glance_chats),
+            short = stringResource(R.string.fn_chats),
         )
         is ContextCard.Lunch -> {
             val menu = ContextRules.menuNumber(c.text)

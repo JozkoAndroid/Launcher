@@ -62,6 +62,14 @@ import de.mm20.launcher2.ui.ktx.toDp
 import de.mm20.launcher2.ui.launcher.scaffold.LauncherScaffoldState
 import de.mm20.launcher2.ui.launcher.widgets.WidgetColumn
 import de.mm20.launcher2.ui.launcher.widgets.clock.ClockWidget
+import de.mm20.launcher2.ui.launcher.widgets.school.home.AppsHandle
+import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeMenu
+import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeScreen
+import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeStore
+import de.mm20.launcher2.ui.launcher.widgets.school.home.SchoolPage
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -96,7 +104,16 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
         val clockWidgetSettings: ClockWidgetSettings = koinInject()
         val fillHeight by clockWidgetSettings.fillHeight.collectAsState(null)
 
-        if (fillHeight == null) return
+        // Round 40: the new home, or the blocks (a switch in the school settings).
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val newHome by remember { HomeStore.isNew(context) }.collectAsState()
+
+        if (fillHeight == null || newHome == null) return
+        val isNew = newHome == true
+        var menu by remember { mutableStateOf(false) }
+        // The floating column's height (handle, dock, focus pill), so the page ends above it.
+        var barPx by remember { mutableIntStateOf(0) }
+        val go: (SchoolPage) -> Unit = { page -> scope.launch { state.open(page, context) } }
 
         val topPadding by animateDpAsState(if (editMode) 80.dp else 0.dp)
         val previousScroll = remember { mutableIntStateOf(scrollState.value) }
@@ -117,17 +134,26 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
             Column(
                 modifier = columnModifier
                     // Fork: long press on the home screen edits the blocks, as in most launchers.
-                    .pointerInput(editMode) {
+                    .pointerInput(editMode, isNew) {
                         if (!editMode) detectLongPressPassive {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            editMode = true
+                            if (isNew) menu = true else editMode = true
                         }
                     }
+                    // Round 40: the page ends above the handle, so on a low screen nothing scrolls under its text.
+                    .then(if (isNew) Modifier.padding(bottom = barPx.toDp()) else Modifier)
                     .verticalScroll(scrollState, enabled = !state.isDragged)
                     .padding(horizontal = 8.dp)
                     .padding(top = topPadding)
-                    .padding(insets),
+                    .padding(if (isNew) PaddingValues(top = insets.calculateTopPadding()) else insets),
             ) {
+                if (isNew) {
+                    HomeScreen(
+                        minHeight = state.size.height.toDp() - insets.calculateTopPadding() - barPx.toDp(),
+                        onPage = go,
+                    )
+                    return@Column
+                }
                 val bottomPadding by animateDpAsState(
                     if (fillHeight == true && atTop) insets.calculateBottomPadding()
                     else 0.dp
@@ -174,6 +200,18 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
             }
         }
         androidx.compose.foundation.layout.Box(modifier.fillMaxSize()) {
+            // The new home writes straight on the wallpaper: a soft shade keeps the text readable on a busy one.
+            // It fades with the swipe, so no edge slides across the screen.
+            if (isNew) {
+                val light = de.mm20.launcher2.ui.launcher.widgets.school.schoolContentColor().luminance() > 0.5f
+                val shade = if (light) androidx.compose.ui.graphics.Color.Black else androidx.compose.ui.graphics.Color.White
+                val brush = remember(shade) {
+                    androidx.compose.ui.graphics.Brush.verticalGradient(0f to shade.copy(alpha = 0.22f), 0.35f to shade.copy(alpha = 0.30f), 1f to shade.copy(alpha = 0.46f))
+                }
+                androidx.compose.foundation.layout.Box(
+                    Modifier.fillMaxSize().drawBehind { drawRect(brush, alpha = (1f - state.currentProgress).coerceIn(0f, 1f)) }
+                )
+            }
             homeColumn(
                 Modifier.fillMaxSize().graphicsLayer {
                     val v = enter.value
@@ -192,16 +230,18 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                 val travel = de.mm20.launcher2.ui.launcher.widgets.school.pillTravelPx()
                 androidx.compose.foundation.layout.Column(
                     // The dock leaves on the same curve the search pill arrives on (round 14).
-                    Modifier.pillLeaving(travel) { state.currentProgress }
+                    Modifier.onSizeChanged { barPx = it.height }.pillLeaving(travel) { state.currentProgress }
                         .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBars)
                         .padding(bottom = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     de.mm20.launcher2.ui.launcher.widgets.school.FocusLine()
+                    if (isNew) AppsHandle { go(SchoolPage.Apps) }
                     de.mm20.launcher2.ui.launcher.widgets.school.FloatingDock()
                 }
             }
         }
+        if (menu) HomeMenu(onDismiss = { menu = false })
         // Round 37: the scaffold's gesture lock follows edit mode, also after the launcher is recreated, and is
         // released when this page leaves the screen (a lock left behind froze every gesture until a restart).
         val lockOwner = "home"

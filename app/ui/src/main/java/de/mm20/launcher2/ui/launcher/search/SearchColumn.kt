@@ -72,6 +72,7 @@ fun SearchColumn(
     reverse: Boolean = false,
     userScrollEnabled: Boolean = true,
     onHideKeyboard: () -> Unit = {},
+    onPage: (de.mm20.launcher2.ui.launcher.widgets.school.home.SchoolPage) -> Unit = {},
 ) {
 
     val columns = LocalGridSettings.current.columnCount
@@ -193,6 +194,12 @@ fun SearchColumn(
                 contentPadding = paddingValues,
                 reverseLayout = reverse,
             ) {
+                // Fork (round 40): the launcher's functions and today's values above the apps; with a search,
+                // the functions that match.
+                item(key = "school-functions") {
+                    de.mm20.launcher2.ui.launcher.widgets.school.home.FunctionsSection(query, onPage)
+                }
+
                 if (!hideFavs && favoritesEnabled) {
                     SearchFavorites(
                         favorites = favorites,

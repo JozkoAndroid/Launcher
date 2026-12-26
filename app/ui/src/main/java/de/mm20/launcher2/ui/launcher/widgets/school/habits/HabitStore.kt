@@ -298,7 +298,7 @@ object HabitSync {
         error("Poznámka $name je príliš dlhá.")
     }
 
-    private fun names(r: JsonObject): List<String> =
+    internal fun names(r: JsonObject): List<String> =
         ((r["items"] ?: r["notes"]) as? JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull }
 
     private suspend fun setContext(brief: BriefRepository, name: String, about: String) {

@@ -81,4 +81,6 @@ data class ContextItem(
     val progress: Float? = null,
     /** Countdown in days (test tile): drawn as a row of dots, one per day left. */
     val days: Int? = null,
+    /** One or two words for narrow cells (the functions grid). */
+    val short: String? = null,
 )

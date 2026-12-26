@@ -41,6 +41,7 @@ data object SchoolSettingsRoute : NavKey
 @Composable
 fun SchoolSettingsScreen() {
     PreferenceScreen(title = stringResource(R.string.school_settings)) {
+        item { Section { de.mm20.launcher2.ui.launcher.widgets.school.home.HomeSettings() } }
         item { Section { ConfigureSchoolBrief() } }
         item { Section { ConfigureSchoolContext() } }
         item { Section { LayoutReset() } }

@@ -188,6 +188,7 @@ internal class ContextSettingsStore(context: Context) {
             planBytes = prefs.getLong("plan_bytes", d.planBytes),
             cycleAnchor = prefs.getString("cycle_anchor", null)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: d.cycleAnchor,
             stepsGoal = prefs.getLong("steps_goal", d.stepsGoal),
+            instagramLimit = prefs.getLong("instagram_limit", d.instagramLimit),
         )
     }
 
@@ -204,6 +205,7 @@ internal class ContextSettingsStore(context: Context) {
             .putLong("plan_bytes", s.planBytes)
             .putString("cycle_anchor", s.cycleAnchor.toString())
             .putLong("steps_goal", s.stepsGoal)
+            .putLong("instagram_limit", s.instagramLimit)
             .apply()
     }
 }

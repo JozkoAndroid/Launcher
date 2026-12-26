@@ -982,6 +982,30 @@ internal class LauncherScaffoldState(
         }
     }
 
+    /** The gesture that leads to a page [matches], if one is set up. */
+    fun gestureTo(matches: (ScaffoldComponent) -> Boolean): Gesture? =
+        listOf(Gesture.SwipeUp, Gesture.SwipeRight, Gesture.SwipeLeft, Gesture.SwipeDown, Gesture.DoubleTap, Gesture.LongPress)
+            .find { g -> config[g]?.component?.let(matches) == true }
+
+    /**
+     * Round 40: opens a page from a button (the handle above the dock, a function above the apps) the way
+     * its swipe does, from home or straight from another page. False when no gesture leads there.
+     */
+    suspend fun openPage(matches: (ScaffoldComponent) -> Boolean): Boolean {
+        val g = gestureTo(matches) ?: return false
+        val from = currentComponent
+        if (from != null && isSettledOnSecondaryPage) {
+            if (from === config[g]?.component) return true
+            returnGesture = null
+            switchTo(g, from)
+        } else if (g.orientation == null) {
+            performTapGesture(g)
+        } else {
+            navigateToPage(g)
+        }
+        return true
+    }
+
     suspend fun navigateToPage(gesture: Gesture) {
         currentGesture = gesture
         val anim = config[gesture]?.animation ?: return

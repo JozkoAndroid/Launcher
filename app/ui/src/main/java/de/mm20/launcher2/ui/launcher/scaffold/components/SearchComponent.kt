@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.scaffold.components
 
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -53,6 +54,8 @@ internal class SearchComponent(
         state: LauncherScaffoldState
     ) {
         val searchVM = viewModel<SearchVM>()
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val context = androidx.compose.ui.platform.LocalContext.current
 
         SideEffect(isActive) {
             if (!isActive) {
@@ -98,7 +101,8 @@ internal class SearchComponent(
                 userScrollEnabled = !state.isDragged,
                 onHideKeyboard = {
                     state.isSearchBarFocused = false
-                }
+                },
+                onPage = { page -> scope.launch { state.open(page, context) } },
             )
         }
     }

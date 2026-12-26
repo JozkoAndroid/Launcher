@@ -1,0 +1,147 @@
+package de.mm20.launcher2.ui.launcher.widgets.school.home
+
+import de.mm20.launcher2.schoolbrief.DayOff
+import de.mm20.launcher2.schoolbrief.Feed
+import de.mm20.launcher2.schoolbrief.SampleFeed
+import de.mm20.launcher2.schoolbrief.SchoolTask
+import de.mm20.launcher2.ui.launcher.widgets.school.context.ContextCard
+import de.mm20.launcher2.ui.launcher.widgets.school.context.ContextSettings
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.Habit
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.OffsetDateTime
+
+class HomeRulesTest {
+    // Tuesday; lessons 08:00 to 15:35.
+    private val day = LocalDate.parse("2026-11-10")
+    private fun at(t: String, d: LocalDate = day) = LocalDateTime.parse("${d}T$t")
+    private fun feed(tasks: List<SchoolTask> = emptyList(), daysOff: List<DayOff> = emptyList()): Feed =
+        SampleFeed.create(day, OffsetDateTime.parse("2026-11-10T09:00:00+01:00")).copy(tasks = tasks, daysOff = daysOff)
+    private fun task(kind: String, title: String, due: LocalDate, subject: String = "Mathe") = SchoolTask(title, kind, title, subject, due.toString())
+    private val habit = Habit("h", "Čítanie", "book", DayOfWeek.entries.toSet(), "", null, LocalDate.parse("2026-11-01"), emptySet())
+    private val s = ContextSettings()
+
+    @Test
+    fun schoolTimeShowsTheLesson() {
+        val hw = task(SchoolTask.Homework, "A", day)
+        val m = HomeRules.moment(feed(listOf(hw)), at("09:10"), listOf(habit)) as HomeMoment.InLesson
+        assertEquals("Physik", m.lesson.subject)
+        assertEquals(25, m.minutesLeft)
+        assertEquals("Wirtschaft", (HomeRules.moment(feed(listOf(hw)), at("09:40"), emptyList()) as HomeMoment.NextLesson).lesson.subject)
+    }
+
+    @Test
+    fun afterSchoolTheMostUsefulWork() {
+        val tomorrow = task(SchoolTask.Homework, "tomorrow", day.plusDays(1))
+        val later = task(SchoolTask.Homework, "later", day.plusDays(4))
+        val test = task(SchoolTask.Test, "test", day.plusDays(3))
+        fun top(vararg t: SchoolTask) = (HomeRules.moment(feed(t.toList()), at("16:30"), listOf(habit)) as HomeMoment.Study).row.task.title
+        assertEquals("tomorrow", top(tomorrow, later, test))
+        assertEquals("test", top(later, test))
+        assertEquals("later", top(later))
+        assertTrue(HomeRules.moment(feed(), at("16:30"), listOf(habit)) is HomeMoment.OpenHabit)
+        assertEquals(HomeMoment.Free, HomeRules.moment(feed(), at("16:30"), emptyList()))
+    }
+
+    @Test
+    fun aTestTodayIsNoLongerSomethingToLearnFor() {
+        assertEquals(HomeMoment.Free, HomeRules.moment(feed(listOf(task(SchoolTask.Test, "test", day))), at("16:30"), emptyList()))
+    }
+
+    @Test
+    fun lateEveningShowsTomorrowUnlessWorkIsDue() {
+        assertEquals("Slovakisch", (HomeRules.moment(feed(listOf(task(SchoolTask.Homework, "later", day.plusDays(4)))), at("21:30"), listOf(habit)) as HomeMoment.Tomorrow).first.subject)
+        assertTrue(HomeRules.moment(feed(listOf(task(SchoolTask.Homework, "due", day.plusDays(1)))), at("21:30"), emptyList()) is HomeMoment.Study)
+    }
+
+    @Test
+    fun freeDaysPutTheHabitBeforeWorkThatIsNotDue() {
+        val sat = day.plusDays(4)
+        val later = task(SchoolTask.Homework, "later", sat.plusDays(4))
+        assertTrue(HomeRules.moment(feed(listOf(later)), at("10:00", sat), listOf(habit)) is HomeMoment.OpenHabit)
+        assertTrue(HomeRules.moment(feed(listOf(later)), at("10:00", sat), listOf(habit.copy(done = setOf(sat)))) is HomeMoment.Study)
+        // Holidays: no "tomorrow" in the evening.
+        val off = listOf(DayOff("Ferien", day.toString(), day.plusDays(9).toString()))
+        assertTrue(HomeRules.moment(feed(listOf(later), off), at("21:30"), listOf(habit)) is HomeMoment.OpenHabit)
+    }
+
+    @Test
+    fun theDayLine() {
+        fun current(t: String, d: LocalDate = day) = HomeRules.dayParts(feed(), at(t, d)).single { it.current }
+        assertEquals(DayPart.Name.Morning, current("03:00").name)
+        assertEquals(DayPart.Name.Morning, current("07:59").name)
+        assertEquals(DayPart.Name.School, current("08:00").name)
+        assertEquals(DayPart.Name.Afternoon, current("15:35").name)
+        assertEquals(DayPart.Name.Evening, current("23:59").name)
+        assertEquals(0.5f, current("08:30", day.plusDays(4)).fill, 0.01f)
+        assertEquals(DayPart.Name.Day, current("13:00", day.plusDays(4)).name)
+        assertEquals(3, HomeRules.dayParts(null, at("13:00")).size)
+    }
+
+    @Test
+    fun titlesDropTheSubjectTheLineAboveSays() {
+        assertEquals("Arbeitsblatt 2", HomeRules.shortTitle(task(SchoolTask.Homework, "Mathe: Arbeitsblatt 2", day)))
+        assertEquals("Mathematik lernen", HomeRules.shortTitle(task(SchoolTask.Homework, "Mathematik lernen", day)))
+        assertEquals("Mathe:", HomeRules.shortTitle(task(SchoolTask.Homework, "Mathe:", day)))
+    }
+
+    @Test
+    fun instagramWarnsFromTheLimitAndAgainAtTheNext() {
+        fun key(min: Long) = HomeRules.warningKey(ContextCard.Instagram(min), at("16:00"), s)
+        assertNull(key(29))
+        assertEquals(key(30), key(59))
+        assertTrue(key(60) != key(59))
+        val cards = listOf(ContextCard.Instagram(35))
+        assertEquals(cards[0], HomeRules.warning(cards, at("16:00"), s, emptySet())?.first)
+        assertNull(HomeRules.warning(cards, at("16:00"), s, setOf(key(30)!!)))
+    }
+
+    @Test
+    fun warningsOnlyWhenTheyMatter() {
+        fun key(c: ContextCard, t: String) = HomeRules.warningKey(c, at(t), s)
+        assertNull(key(ContextCard.MobileData(2_000_000_000, s.planBytes), "12:00"))
+        assertTrue(key(ContextCard.MobileData(2_900_000_000, s.planBytes), "12:00") != null)
+        assertNull(key(ContextCard.Lunch("Z2", "x"), "08:00"))
+        assertTrue(key(ContextCard.Lunch("Z2", "x"), "11:00") != null)
+        assertNull(key(ContextCard.Lunch("Z2", "x", tomorrow = true), "11:00"))
+        assertNull(key(ContextCard.Steps(100, 8000), "15:30"))
+        assertTrue(key(ContextCard.Steps(100, 8000), "18:30") != null)
+        assertNull(key(ContextCard.Steps(9000, 8000), "18:30"))
+        assertNull(key(ContextCard.NameDay(listOf("René"), null, null), "12:00"))
+    }
+
+    @Test
+    fun functionsAreFoundWithoutAccents() {
+        val habits = SchoolFunctions.single { it.id == "habits" }
+        assertTrue(matches(habits, "Návyky", "navy"))
+        assertTrue(matches(habits, "Návyky", "Náv"))
+        assertFalse(matches(habits, "Návyky", "n"))
+        assertFalse(matches(habits, "Návyky", "youtube"))
+        assertTrue(matches(SchoolFunctions.single { it.id == "day" }, "Môj deň", "moj d"))
+    }
+
+    @Test
+    fun theTvGetsStepsDataAndLunchOnly() {
+        val cards = listOf(
+            ContextCard.Steps(3120, 8000), ContextCard.MobileData(1_304_999_999, 3_500_000_000, day.plusDays(8)),
+            ContextCard.Lunch("Z2", "x", tomorrow = true), ContextCard.Instagram(47), ContextCard.Birthday("Osoba", 1),
+        )
+        val v = TvSnapshot.values(cards, day)!!
+        assertEquals(setOf("v", "day", "steps", "data", "lunch"), v.keys)
+        val raw = TvSnapshot.token(v, 5).removePrefix("TV-DATA-V1:").removeSuffix(":END")
+        val back = Json.parseToJsonElement(String(java.util.Base64.getDecoder().decode(raw))).jsonObject
+        assertEquals("1300000000", back["data"]!!.jsonObject["used"]!!.jsonPrimitive.content)
+        assertEquals("2026-11-11", back["lunch"]!!.jsonObject["day"]!!.jsonPrimitive.content)
+        assertEquals("5", back["at"]!!.jsonPrimitive.content)
+        assertNull(TvSnapshot.values(listOf(ContextCard.Instagram(47)), day))
+    }
+}

@@ -302,16 +302,47 @@ Fixes (code):
 - **Swipe blur** (`WallpaperBlur`, `blurStep`): 6 steps per swipe, read outside composition. It went to the window
   server and recomposed on every frame. Found by reading code; the gain is not measured on a device.
 
-Design (mockups approved in direction, NOT built yet; user: "don't be drastic", "easy to access"):
+Design (mockups approved in direction; home built in round 40; user: "don't be drastic", "easy to access"):
 - Domov: the moment with one action, 3 school tasks, habits, one news row, folders, [+ | Všetko | focus], dock with an all-apps button.
 - `Všetko`: a sheet with every feature and its live value plus search, so everything is at most two taps away.
-- Warnings (data, steps, Instagram, lunch) slide in at the top only when their rule fires. Open: Instagram's daily limit (today it shows from 1 minute).
+- Warnings (data, steps, Instagram, lunch) slide in at the top only when their rule fires. Instagram: 30 minutes (round 40).
 - Own wallpaper instead of flat colours; one thing at a time, no side by side.
 - Order: Domov, Môj deň, Moje + apps, habits + focus, Čo teraz + Zavrieť deň, Abi-Stand, JezoDrive, tablet. Keep a way back to the old home.
 - Abi-Stand has a read-only forecast link: `GET /api/forecast/<token>` gives ok, name, grade, points, maxPoints, eI, maxEI,
   eII, maxEII, passed, exams, examAssumption, gradesLoadedAt; a wrong token gives 404. **The link is a secret**: pasted once by
   the user, kept in `SecretStore`, never in this repo. It has no points per subject, so no exact what-if per subject.
 - A separate TV app is planned; its handoff was given to the user as a file.
+
+## Round 40: the new home (built)
+
+Why this launcher exists, in the user's words and ours: everything a student needs is scattered (Schoolhelp, lunch
+app, chats, limits, notes). Home answers one question, "what now?", makes the next right thing one tap, and keeps
+the rest findable without hunting. Judge every addition by that.
+
+- **Home** (`widgets/school/home/HomeScreen.kt`), drawn on the wallpaper, no cards: date and weather, day line, the
+  moment (small line, large title, one filled button), up to 3 tasks, habits, first headline (opens the brief), music
+  while playing, 4 folders. It lives inside `ClockAndWidgetsHomeComponent`; the old blocks stay stored and come back
+  with Settings > Škola > Nový domov. `ForkSetup` v19 switches it on once.
+- **Rules** (`HomeRules.kt`, pure, tested): lesson during school; then work due by tomorrow, a test this week, the next
+  work; on free days the weakest open habit first; from 21:00 tomorrow's first lesson if nothing is due.
+- **Warnings** take the date's line, one at a time, closed with X: Instagram from the limit (setting, default 30 min,
+  again at each further limit), data from 80 % (again every 10 %), lunch 10:00 to 13:30, birthdays, messages, steps
+  from 18:00. A new kind goes into `HomeRules.warningKey`.
+- **Apps and functions in one place** (user: "Všetko" cramped and unclear): the handle above the dock says "Aplikácie a
+  funkcie" and does what swiping up does. The functions and today's values sit above the app list (`Functions.kt`);
+  the search finds functions too, without accents. New function = one entry in `SchoolFunctions` plus its action.
+- `LauncherScaffoldState.openPage` opens a page from a button the way its swipe does. `Modifier.claimLongPress` for
+  children with their own long press.
+- Dock on narrow screens: full width, 40 dp icons, about twice the space between.
+- **TV values** (`TvSnapshot.kt`; the user agreed to steps, mobile data and lunch, nothing else): private note
+  "TV dáta" in the Fach "Návyky", `TV-DATA-V1:<base64 JSON>:END`, JSON `{"v":1,"day","at","steps":{"n","goal"},
+  "data":{"used","plan","renews"},"lunch":{"text","day"}}`, missing values left out, bytes rounded down to 10 MB. At
+  most every 30 min, only on change, only while home is visible. On by default only on devices with telephony, because
+  a second writer would overwrite it. The TV app is `JozkoAndroid/moj-den-tv` (Tizen web app).
+- Not on a device yet: everything here. Watch: long press on a folder, the handle's animation, text on the real wallpaper,
+  the note in Schoolhelp.
+- Next, in the agreed order: Môj deň, Moje + apps, habits + focus, Čo teraz + Zavrieť deň, Abi-Stand (link pasted once,
+  `SecretStore`), JezoDrive (needs its redirect setting), tablet and Fold.
 
 ## 5a. Round 22
 

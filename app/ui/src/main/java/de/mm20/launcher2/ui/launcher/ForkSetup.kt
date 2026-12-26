@@ -32,7 +32,7 @@ import java.util.UUID
  */
 object ForkSetup : KoinComponent {
     private const val Prefs = "fork_setup"
-    private const val Version = 18
+    private const val Version = 19
 
     private val uiSettings: UiSettings by inject()
     private val gestureSettings: GestureSettings by inject()
@@ -129,6 +129,14 @@ object ForkSetup : KoinComponent {
             if (from in 1..17) addHabits()
             // v16: once more, cleanly (v15 could run twice at once and duplicate blocks).
             if (from in 1..15) applyRecommendedLayout()
+            // v19 (round 40, user: "I think you can start building it"): the new home; the blocks stay saved and
+            // come back with the switch in the school settings. The TV's values (asked for by the user) only
+            // from the phone: the tablet has no mobile data and would overwrite them.
+            if (from < 19) {
+                de.mm20.launcher2.ui.launcher.widgets.school.home.HomeStore.setNew(context, true)
+                val tv = de.mm20.launcher2.ui.launcher.widgets.school.home.TvSnapshot
+                if (tv.isPhone(context)) tv.setEnabled(context, true)
+            }
             // v4 (folders on home) is superseded by v8.
             // Fresh install (round 15, reinstall after a signing key change): the steps above only upgrade
             // older layouts (layoutHome ran for v8 phones only), so a new install got round 1's blocks.

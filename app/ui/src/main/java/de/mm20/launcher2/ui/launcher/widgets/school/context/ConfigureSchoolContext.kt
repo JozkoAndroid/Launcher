@@ -114,9 +114,11 @@ fun ColumnScope.ConfigureSchoolContext() {
     var plan by remember(s) { mutableStateOf(java.text.NumberFormat.getNumberInstance().format(s.planBytes / 1e9)) }
     var anchor by remember(s) { mutableStateOf(s.cycleAnchor.toString()) }
     var goal by remember(s) { mutableStateOf(s.stepsGoal.toString()) }
+    var insta by remember(s) { mutableStateOf(s.instagramLimit.toString()) }
     val planOk = plan.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 }
     val anchorOk = runCatching { LocalDate.parse(anchor) }.getOrNull()
     val goalOk = goal.toLongOrNull()?.takeIf { it > 0 }
+    val instaOk = insta.toLongOrNull()?.takeIf { it > 0 }
     OutlinedTextField(
         plan, { plan = it }, label = { Text(stringResource(R.string.context_plan_gb)) }, singleLine = true,
         isError = planOk == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth(),
@@ -134,11 +136,16 @@ fun ColumnScope.ConfigureSchoolContext() {
         isError = goalOk == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
     )
     Spacer(Modifier.height(8.dp))
+    OutlinedTextField(
+        insta, { insta = it.filter(Char::isDigit) }, label = { Text(stringResource(R.string.context_instagram_limit)) }, singleLine = true,
+        isError = instaOk == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth(),
+    )
+    Spacer(Modifier.height(8.dp))
     androidx.compose.material3.Button(
         onClick = {
-            vm.saveSettings(s.copy(planBytes = (planOk!! * 1e9).toLong(), cycleAnchor = anchorOk!!, stepsGoal = goalOk!!))
+            vm.saveSettings(s.copy(planBytes = (planOk!! * 1e9).toLong(), cycleAnchor = anchorOk!!, stepsGoal = goalOk!!, instagramLimit = instaOk!!))
         },
-        enabled = planOk != null && anchorOk != null && goalOk != null,
+        enabled = planOk != null && anchorOk != null && goalOk != null && instaOk != null,
     ) { Text(stringResource(R.string.context_save)) }
 }
 

@@ -2,8 +2,10 @@ package de.mm20.launcher2.ui.launcher.helper
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -41,4 +43,19 @@ suspend fun PointerInputScope.detectLongPressPassive(onLongPress: () -> Unit) = 
 /** Set while a touch belongs to a child with its own long press (see [detectLongPressPassive]). */
 object LongPressClaim {
     @Volatile var claimed = false
+}
+
+/** For a child with its own long press: while a finger is on it, the page's long press stays out. */
+fun Modifier.claimLongPress(): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        LongPressClaim.claimed = true
+        // Also when the gesture is cancelled (the child leaves the screen): a claim left behind would switch
+        // the page's long press off for good.
+        try {
+            do { val e = awaitPointerEvent(PointerEventPass.Initial) } while (e.changes.any { it.pressed })
+        } finally {
+            LongPressClaim.claimed = false
+        }
+    }
 }

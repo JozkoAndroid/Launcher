@@ -173,18 +173,19 @@ internal fun DockContent(
 ) {
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     val slot = if (wide) 62.dp else 52.dp
-    val iconSize = if (wide) 52.dp else 44.dp
+    // Round 40 (user: "quite a bit cramped"): on the cover screen the bar takes the whole width and the
+    // icons are a little smaller, so the space between them doubles.
+    val spread = !wide && count >= 4
+    val iconSize = if (wide) 52.dp else if (spread) 40.dp else 44.dp
     Row(modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
         if (count > 0) {
-            PillBar {
+            PillBar(if (spread) Modifier.weight(1f) else Modifier) {
                 for (i in 0 until count) {
                     val name = label(i)
                     // Plain holder, not state: positions change during animations and must not recompose the dock.
                     val bounds = remember { android.graphics.Rect() }
                     Box(
-                        Modifier
-                            .padding(horizontal = 2.dp)
-                            .size(slot)
+                        (if (spread) Modifier.weight(1f).height(slot) else Modifier.padding(horizontal = 2.dp).size(slot))
                             .onGloballyPositioned { c ->
                                 val r = c.boundsInWindow()
                                 bounds.set(r.left.toInt(), r.top.toInt(), r.right.toInt(), r.bottom.toInt())
