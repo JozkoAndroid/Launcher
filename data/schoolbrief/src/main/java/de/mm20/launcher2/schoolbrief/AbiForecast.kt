@@ -16,9 +16,33 @@ data class AbiForecast(
     val courses: Pair<Int, Int>? = null,
     val exams: Pair<Int, Int>? = null,
     val passed: Boolean? = null,
+    /** What the next grade does, per subject (round 44); null until Abi-Stand was opened once with the link. */
+    val next: AbiNext? = null,
     /** When this was fetched, ms. */
     val at: Long = 0L,
 )
+
+/** Abi-Stand's "Zielrechner": it computes, this only reads. All points are 0 to 15. */
+data class AbiNext(val subjects: List<Subject>, val total: Int?, /** ISO time, when Abi-Stand computed it. */ val computedAt: String?) {
+    /** [now] = the half-year [term] as it stands, null without a grade; [kinds] = kinds of grade, the class test first. */
+    data class Subject(val name: String, val term: String, val now: Int?, val kinds: List<Kind>)
+    data class Kind(val name: String?, val rows: List<Row>)
+    /** A grade of [from] to [to] makes the half-year [term]; [total] and [grade] = the Abitur then, grade null = not passed. */
+    data class Row(val from: Int, val to: Int, val term: Int, val total: Int?, val grade: Double?)
+}
+
+/** The answer for one subject, for its first kind of grade. */
+data class AbiGoal(
+    val subject: AbiNext.Subject,
+    /** The lowest grade that keeps or brings the half-year to 5 points; null = one grade is not enough. */
+    val pass: Int?,
+    /** The lowest grade that lifts the half-year, what it becomes and the Abitur points that brings. */
+    val up: Int?, val upTo: Int?, val gain: Int?,
+) {
+    /** Below 5 points now, or no grade yet: passing comes before improving. */
+    val passFirst: Boolean get() = subject.now == null || subject.now < AbiRules.PassTerm
+    val kind: String? get() = subject.kinds.first().name
+}
 
 sealed interface AbiState {
     /** No link saved on this device. */
@@ -51,6 +75,32 @@ object AbiRules {
     /** Below this the Abitur is not passed, so there is no average. */
     const val PassPoints = 300
 
+    /** A half-year under 5 points is not passed; at most 7 of them may count. */
+    const val PassTerm = 5
+
+    /** Subjects under 5 points first, then what brings the most, then what needs the least. */
+    fun goals(n: AbiNext): List<AbiGoal> = n.subjects.filter { it.kinds.firstOrNull()?.rows?.isNotEmpty() == true }.map { s ->
+        val rows = s.kinds.first().rows.sortedBy { it.from }
+        val up = s.now?.let { now -> rows.firstOrNull { it.term > now } }
+        AbiGoal(s, rows.firstOrNull { it.term >= PassTerm }?.from, up?.from, up?.term, if (up?.total != null && n.total != null) up.total - n.total else null)
+    }.sortedWith(compareByDescending<AbiGoal> { it.subject.now != null && it.passFirst }.thenByDescending { it.gain ?: -1 }.thenBy { it.up ?: 99 })
+
+    private fun next(o: JsonObject): AbiNext? = runCatching {
+        val z = o["zielrechner"] as? JsonObject ?: return null
+        fun JsonObject.num(k: String) = (this[k] as? JsonPrimitive)?.let { it.intOrNull ?: it.doubleOrNull?.toInt() }
+        fun JsonObject.str(k: String) = (this[k] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        fun JsonObject.list(k: String) = (this[k] as? kotlinx.serialization.json.JsonArray).orEmpty().mapNotNull { it as? JsonObject }
+        val subjects = z.list("subjects").mapNotNull { s ->
+            val kinds = s.list("nextGrade").map { c ->
+                AbiNext.Kind(c.str("category"), c.list("outcomes").mapNotNull { r ->
+                    AbiNext.Row(r.num("pointsFrom") ?: return@mapNotNull null, r.num("pointsTo") ?: return@mapNotNull null, r.num("termPoints") ?: return@mapNotNull null, r.num("abiPoints"), (r["abiGrade"] as? JsonPrimitive)?.doubleOrNull)
+                })
+            }.filter { it.rows.isNotEmpty() }
+            if (kinds.isEmpty()) null else AbiNext.Subject(s.str("subject") ?: return@mapNotNull null, s.str("term").orEmpty(), s.num("termPointsNow"), kinds)
+        }
+        if (subjects.isEmpty()) null else AbiNext(subjects, (z["now"] as? JsonObject)?.num("E"), z.str("computedAt"))
+    }.getOrNull()
+
     /** Points missing to the next better tenth; null at 1,0. */
     fun toNext(points: Int): Int? = if (tenths(points) <= 10) null else firstBetter(points) - points
 
@@ -74,6 +124,7 @@ object AbiRules {
             courses = num("eI")?.let { it to (num("maxEI") ?: 600) },
             exams = num("eII")?.let { it to (num("maxEII") ?: 300) },
             passed = flag("passed"),
+            next = next(o),
             at = at,
         )
     }.getOrNull()

@@ -89,6 +89,8 @@ private fun AbiNumbers(f: AbiForecast, problem: AbiState.Problem?, today: LocalD
         if (f.passed == false) Quiet(stringResource(R.string.abi_not_passed), Modifier.padding(top = 8.dp))
 
         Spacer(Modifier.height(32.dp))
+        AbiGoals(f.next, today)
+        Spacer(Modifier.height(24.dp))
         PageLine()
         Spacer(Modifier.height(20.dp))
         Row(verticalAlignment = Alignment.Bottom) {

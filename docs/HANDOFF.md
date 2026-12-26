@@ -500,3 +500,10 @@ run the tests, then ask me for the device results of section 7 before changing g
 - **Own focus length** (`FocusLength.kt`): "Iné" next to 15, 20, 30 opens a slider (5 to 180) with buttons to the minute. Also in Čo teraz,
   in Môj deň and in the focus widget. Over an hour one dot is five minutes. "Začať 20 min" on home stays 20.
 - `docs/TV-HANDOFF.md`: short handoff for the TV app; keep it and `docs/TV-SYNC.md` true when features change.
+
+## Round 44: what to get in the next grade
+
+- Abitur page, "Čo potrebuješ dostať" (`AbiGoals`, `AbiRules.goals`): per subject the grade that is needed. Under 5 points now: what brings the half-year
+  to 5. Otherwise: what lifts it by at least one, the Abitur points that brings, and below which grade it would fall under 5. A tap shows all grades.
+- Source: the field `zielrechner` in the same private forecast link (Abi-Stand v28). Abi-Stand computes; the launcher only reads. It is `null` until
+  Abi-Stand was opened once in the browser with the link existing, and only as new as the last time it was open; the page says so.

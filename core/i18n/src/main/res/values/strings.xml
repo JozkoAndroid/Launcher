@@ -1655,4 +1655,15 @@
     <string name="focus_own_set">Set</string>
     <string name="focus_shorter">One minute less</string>
     <string name="focus_longer">One minute more</string>
+    <string name="abi_next">What you need to get</string>
+    <string name="abi_next_none">Open Abi-Stand once in the browser. Then this shows how many points you need in the next class test.</string>
+    <string name="abi_next_day">Computed %1$s. Open Abi-Stand for new grades.</string>
+    <string name="abi_next_gain">+%1$d pts</string>
+    <string name="abi_next_get">You get</string>
+    <string name="abi_next_now">%1$s is %2$d now</string>
+    <string name="abi_next_new">%1$s has no grade yet</string>
+    <string name="abi_next_need">For %1$d get at least %2$d</string>
+    <string name="abi_next_need_also">for %1$d at least %2$d</string>
+    <string name="abi_next_pass_no">One grade is not enough for 5</string>
+    <string name="abi_next_top">One grade cannot raise it</string>
 </resources>

@@ -58,6 +58,15 @@ internal object PagesFrame {
         val now = HomeFrame.day.atTime(21, 10)
         CloseContent(CloseRules.list(HomeFrame.feed, DayFrame.habits, now, HomeFrame.day.plusDays(1).atTime(6, 45)), now, emptySet(), emptyList())
     }
+    /** Invented: one half-year under 5 points, two that can rise. */
+    val next = de.mm20.launcher2.schoolbrief.AbiNext(
+        listOf(Triple("Chemie", 4, listOf(Triple(0..6, 4, 654), Triple(7..11, 5, 656), Triple(12..15, 6, 658))),
+            Triple("Physik", 7, listOf(Triple(0..2, 4, 650), Triple(3..8, 7, 654), Triple(9..15, 8, 657))),
+            Triple("Mathematik", 10, listOf(Triple(0..4, 9, 653), Triple(5..10, 10, 654), Triple(11..15, 11, 655))),
+            Triple("Deutsch", 11, listOf(Triple(0..11, 11, 654), Triple(12..15, 12, 655)))).map { (name, now, rows) ->
+            de.mm20.launcher2.schoolbrief.AbiNext.Subject(name, "11.I", now, listOf(de.mm20.launcher2.schoolbrief.AbiNext.Kind("Klausur", rows.map { (r, t, e) -> de.mm20.launcher2.schoolbrief.AbiNext.Row(r.first, r.last, t, e, 2.0) })))
+        }, 654, "2026-11-10T12:00:00Z",
+    )
     @Composable fun Abi(state: AbiState = AbiState.Loaded(forecast), light: Boolean = false) = Page(light) { AbiContent(state, HomeFrame.day) }
     @Composable fun Meeting(docs: List<Doc>, light: Boolean = false) = Page(light) {
         val d = BriefLogic.visibleTasks(
@@ -88,6 +97,7 @@ class PagesScreenshotTest {
     @Test fun now() = paparazzi.snapshot { PagesFrame.Now() }
     @Test fun close() = paparazzi.snapshot { PagesFrame.Close() }
     @Test fun abi() = paparazzi.snapshot { PagesFrame.Abi() }
+    @Test fun abi_goals() = paparazzi.snapshot { PagesFrame.Page { androidx.compose.foundation.layout.Column(Modifier.padding(24.dp)) { AbiGoals(PagesFrame.next, HomeFrame.day, first = "Physik") } } }
     @Test fun abi_noLink_bright() = paparazzi.snapshot { PagesFrame.Abi(AbiState.NoLink, light = true) }
     @Test fun meeting() = paparazzi.snapshot { PagesFrame.Meeting(PagesFrame.docs) }
     @Test fun mine() = paparazzi.snapshot { PagesFrame.Page { Box(Modifier.padding(horizontal = 8.dp)) { MineHeaderContent(HomeFrame.feed, HomeFrame.day) {} } } }

@@ -41,12 +41,14 @@ internal class LiveAbiRepository(context: Context) : AbiRepository {
     @Synchronized
     override fun refresh(force: Boolean) {
         val now = System.currentTimeMillis()
-        if (job?.isActive == true || !force && now - lastTry < Hour) return
+        // The goals come only after Abi-Stand was opened once: look again soon, not in an hour.
+        val wait = if ((state.value as? AbiState.Loaded)?.forecast?.next == null) 60_000L else Hour
+        if (job?.isActive == true || !force && now - lastTry < wait) return
         lastTry = now
         job = scope.launch {
             val token = secrets.get(Token) ?: run { state.value = AbiState.NoLink; return@launch }
             val old = cached()
-            if (!force && old != null && now - old.at < Hour) { state.value = AbiState.Loaded(old); return@launch }
+            if (!force && old != null && now - old.at < (if (old.next == null) 60_000L else Hour)) { state.value = AbiState.Loaded(old); return@launch }
             if (old == null) state.value = AbiState.Loading
             val next = runCatching { Http.request(AbiRules.url(token)) }.fold(
                 { r ->

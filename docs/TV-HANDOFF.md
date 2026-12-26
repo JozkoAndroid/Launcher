@@ -26,7 +26,7 @@ UI in Slovak, school content in its original language.
 | **Sústredenie** | Countdown, one dot per minute, 15, 20, 30 or an own length (5 to 180); blocks Instagram, YouTube, Threads | full-screen timer, blocks nothing |
 | **Zavrieť deň** | Evening check: open habits, work for tomorrow, bag, alarm, first lesson | without bag and alarm |
 | **Návyky** | see below | tick with OK |
-| **Abitur** | Estimate from Abi-Stand, points to the next tenth, a "what if" slider | already there |
+| **Abitur** | Estimate from Abi-Stand, points to the next tenth, a "what if" slider, and **which grade is needed next per subject** (to pass, to improve) | the forecast is there; the needed grades are new: field `zielrechner` in the same link, rules in `AbiRules.goals` |
 | **Test countdown** | Next test within 7 days and its topics from the lessons | details of the test |
 | **Prehľad** | Short brief at 6:30, 13:30, 19:30, and the news | brief only, **no news** |
 | **Opýtaj sa** | Chat about school, by voice or text | not needed |

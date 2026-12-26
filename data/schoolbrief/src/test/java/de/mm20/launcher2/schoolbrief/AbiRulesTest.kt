@@ -46,4 +46,38 @@ class AbiRulesTest {
         assertNull(AbiRules.parse("""{"ok":true}""", 1))
         assertNull(AbiRules.parse("<html>", 1))
     }
+
+    private fun body(z: String) = """{"ok":true,"points":654,"zielrechner":$z}"""
+    private fun row(from: Int, to: Int, term: Int, e: String) = """{"pointsFrom":$from,"pointsTo":$to,"termPoints":$term,"subjectAverage":9.5,"abiPoints":$e,"abiGrade":2.0}"""
+    private fun subject(name: String, now: String, vararg rows: String) =
+        """{"subject":"$name","key":"x","term":"11.I","termPointsNow":$now,"nextGrade":[{"category":"Klausur","categoryWeight":50,"outcomes":[${rows.joinToString(",")}]}]}"""
+
+    @Test
+    fun goals_whatToGetPerSubject_passingFirst() {
+        val z = """{"computedAt":"2026-11-10T13:00:00.000Z","now":{"E":654,"grade":2.0},"subjects":[""" + listOf(
+            subject("Mathe", "10", row(11, 15, 11, "655"), row(5, 10, 10, "654"), row(0, 4, 9, "653")),
+            subject("Chemie", "4", row(12, 15, 6, "658"), row(7, 11, 5, "656"), row(0, 6, 4, "654")),
+            subject("Physik", "7", row(9, 15, 8, "657"), row(3, 8, 7, "654"), row(0, 2, 4, "650")),
+            subject("Ethik", "null", row(0, 4, 4, "null"), row(5, 15, 5, "654")),
+            subject("Sport", "15", row(0, 15, 15, "654")),
+        ).joinToString(",") + "]}"
+        val n = AbiRules.parse(body(z), 1)!!.next!!
+        assertEquals(654, n.total)
+        val g = AbiRules.goals(n)
+        // Under 5 points first, then by what it brings; nothing to gain last.
+        assertEquals(listOf("Chemie", "Physik", "Mathe", "Ethik", "Sport"), g.map { it.subject.name })
+        assertEquals(listOf(7, 3, 0, 5, 0), g.map { it.pass })
+        assertEquals(listOf(7, 9, 11, null, null), g.map { it.up })
+        assertEquals(listOf(2, 3, 1, null, null), g.map { it.gain })
+        assertEquals(listOf(true, false, false, true, false), g.map { it.passFirst })
+    }
+
+    @Test
+    fun goals_missingOrBrokenNeverHideTheForecast() {
+        for (z in listOf("null", "5", "{}", """{"subjects":[]}""", """{"subjects":[{"subject":"X","nextGrade":[{"outcomes":[{"pointsFrom":1}]}]}]}""")) {
+            val f = AbiRules.parse(body(z), 1)!!
+            assertEquals(654, f.points)
+            assertNull(f.next)
+        }
+    }
 }

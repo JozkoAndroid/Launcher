@@ -1519,4 +1519,15 @@
     <string name="focus_own_set">Nastaviť</string>
     <string name="focus_shorter">O minútu menej</string>
     <string name="focus_longer">O minútu viac</string>
+    <string name="abi_next">Čo potrebuješ dostať</string>
+    <string name="abi_next_none">Otvor raz Abi-Stand v prehliadači. Potom sa tu ukáže, koľko bodov potrebuješ v ďalšej klauzúre.</string>
+    <string name="abi_next_day">Spočítané %1$s. Pre nové známky otvor Abi-Stand.</string>
+    <string name="abi_next_gain">+%1$d b.</string>
+    <string name="abi_next_get">Dostaneš</string>
+    <string name="abi_next_now">%1$s je teraz %2$d</string>
+    <string name="abi_next_new">%1$s zatiaľ bez známky</string>
+    <string name="abi_next_need">Na %1$d treba aspoň %2$d</string>
+    <string name="abi_next_need_also">na %1$d aspoň %2$d</string>
+    <string name="abi_next_pass_no">Na 5 jedna známka nestačí</string>
+    <string name="abi_next_top">Viac sa jednou známkou nedá</string>
 </resources>
