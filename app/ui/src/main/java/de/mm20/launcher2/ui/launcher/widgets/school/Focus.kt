@@ -355,13 +355,16 @@ internal fun FocusBar(modifier: Modifier = Modifier) {
     var minutes by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableIntStateOf(20) }
     val ink = MaterialTheme.colorScheme.onSurface
     val freeText = stringResource(R.string.focus_free)
+    var asking by remember { mutableStateOf(false) }
+    if (asking) LengthDialog(minutes, onPick = { minutes = it; asking = false }, onDismiss = { asking = false })
 
     Column(modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             PillBar(Modifier.weight(1f)) {
                 if (focus == null) {
-                    for (m in FocusMinutes) {
-                        val on = m == minutes
+                    // null = an own length (round 43).
+                    for (m in FocusMinutes + null) {
+                        val on = if (m == null) minutes !in FocusMinutes else m == minutes
                         androidx.compose.foundation.layout.Box(
                             Modifier
                                 .weight(1f)
@@ -369,11 +372,12 @@ internal fun FocusBar(modifier: Modifier = Modifier) {
                                 .height(barHeight() - 16.dp)
                                 .clip(androidx.compose.foundation.shape.CircleShape)
                                 .background(if (on) ink else androidx.compose.ui.graphics.Color.Transparent)
-                                .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { minutes = m },
+                                .clickable(role = androidx.compose.ui.semantics.Role.RadioButton) { if (m == null) asking = true else minutes = m },
                             contentAlignment = Alignment.Center,
                         ) {
                             Text(
-                                stringResource(R.string.day_minutes, m),
+                                if (m == null && !on) stringResource(R.string.focus_own) else stringResource(R.string.day_minutes, m ?: minutes),
+                                maxLines = 1, softWrap = false,
                                 style = MaterialTheme.typography.labelLarge.merge(SchoolTokens.Tabular),
                                 color = if (on) MaterialTheme.colorScheme.surface else ink,
                             )

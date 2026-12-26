@@ -350,14 +350,8 @@ private fun LazyItemScope.NowItem(i: DayItem, today: LocalDate, time: LocalTime,
         }
         is DayItem.Work -> {
             val t = i.row.task
-            val due = dueLabel(i.row.due, today, t.time)
             title = HomeRules.shortTitle(t)
-            why = when {
-                i.row.overdue -> listOf(t.subject, stringResource(R.string.task_overdue)).filter { it.isNotBlank() }.joinToString(", ")
-                t.kind == SchoolTask.Test -> stringResource(R.string.moment_test, due)
-                t.subject.isBlank() -> due.replaceFirstChar { it.titlecase() }
-                else -> stringResource(R.string.moment_due, t.subject, due)
-            }
+            why = de.mm20.launcher2.ui.launcher.widgets.school.home.taskWhy(i.row, today, t.time)
             first = start(null, de.mm20.launcher2.ui.launcher.widgets.school.pages.focusText(t), DefaultMinutes)
             if (i.tickable) second = done
         }

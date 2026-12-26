@@ -31,7 +31,7 @@ import de.mm20.launcher2.ui.launcher.widgets.school.DayVM
 import de.mm20.launcher2.ui.launcher.widgets.school.FocusLog
 import de.mm20.launcher2.ui.launcher.widgets.school.SchoolBriefVM
 import de.mm20.launcher2.ui.launcher.widgets.school.SchoolFonts
-import de.mm20.launcher2.ui.launcher.widgets.school.Segmented
+import de.mm20.launcher2.ui.launcher.widgets.school.LengthPicker
 import de.mm20.launcher2.ui.launcher.widgets.school.dueLabel
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.habits
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.reducedMotion
@@ -91,7 +91,7 @@ internal fun NowContent(
             }
         },
     ) {
-        Segmented(NowRules.Minutes.map { it to stringResource(R.string.day_minutes, it) }, minutes, onMinutes, Modifier.fillMaxWidth(), equal = true)
+        LengthPicker(NowRules.Minutes, minutes, onMinutes)
         Spacer(Modifier.height(56.dp))
         AnimatedContent(
             s, contentKey = { it?.key },
@@ -112,16 +112,7 @@ internal fun NowContent(
                 Quiet(
                     when (x) {
                         null -> stringResource(R.string.moment_free_sub)
-                        is Suggestion.Work -> {
-                            val t = x.row.task
-                            val due = dueLabel(x.row.due, today, null)
-                            when {
-                                x.row.overdue -> listOf(t.subject, stringResource(R.string.task_overdue)).filter { it.isNotBlank() }.joinToString(", ")
-                                t.kind == SchoolTask.Test -> stringResource(R.string.moment_test, due)
-                                t.subject.isBlank() -> due.replaceFirstChar { it.titlecase() }
-                                else -> stringResource(R.string.moment_due, t.subject, due)
-                            }
-                        }
+                        is Suggestion.Work -> de.mm20.launcher2.ui.launcher.widgets.school.home.taskWhy(x.row, today)
                         is Suggestion.Step -> stringResource(R.string.now_from_plan)
                         is Suggestion.Routine -> stringResource(R.string.moment_habit, x.done, x.planned)
                     },
@@ -132,7 +123,7 @@ internal fun NowContent(
         }
         if (s != null) {
             Spacer(Modifier.height(36.dp))
-            Dots(minutes, 0f)
+            MinuteDots(minutes, 0f)
         }
     }
 }

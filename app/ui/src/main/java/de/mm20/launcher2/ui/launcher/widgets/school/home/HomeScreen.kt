@@ -114,7 +114,7 @@ private const val StudyMinutes = 20
 
 /**
  * The new home (round 40). It answers one question, "what now?", and keeps the rest one tap away: the
- * moment with its one action, what is due, today's habits, the news, the folders. Everything else is
+ * moment with its one action, what is due, today's habits, the folders (news: round 43, only in Prehľad). Everything else is
  * behind the handle above the dock. Drawn on the wallpaper, no cards. Fits without scrolling on the phones
  * it is made for; [minHeight] spreads it over the page.
  */
@@ -218,7 +218,7 @@ internal fun HomeContent(
     val columns = LocalConfiguration.current.screenWidthDp >= 1000
     val moment = feed?.let { HomeRules.moment(it, now, habits) }
     // The task that is the moment is not listed again below. With less room (button navigation, music) two rows.
-    val room = if (!wide && (minHeight < 715.dp || music != null)) HomeRules.MaxTasks - 1 else HomeRules.MaxTasks
+    val room = if (!wide && minHeight < (if (music != null) 715.dp else 666.dp)) HomeRules.MaxTasks - 1 else HomeRules.MaxTasks
     // Undo for a few seconds after a tick, in the tasks' header: nothing moves twice.
     var undo by remember { mutableStateOf<SchoolTask?>(null) }
     LaunchedEffect(undo) { if (undo != null) { kotlinx.coroutines.delay(6_000); undo = null } }
@@ -251,12 +251,9 @@ internal fun HomeContent(
                         Box(Modifier.weight(1f)) { folders() }
                     }
                     Spacer(Modifier.height(8.dp))
-                    NewsRow(feed, content, actions)
                     music?.let { MusicRow(it, content, actions) }
                 } else {
                     Box(Modifier.padding(top = 12.dp, bottom = 4.dp)) { HabitRow(habits, today, content, actions) }
-                    Hairline(content)
-                    NewsRow(feed, content, actions)
                     music?.let { Hairline(content); MusicRow(it, content, actions) }
                     Spacer(Modifier.height(8.dp))
                     folders()
@@ -407,13 +404,7 @@ private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, eveni
         is HomeMoment.NextLesson -> { small = stringResource(R.string.moment_next_at, m.lesson.start); title = m.lesson.subject }
         is HomeMoment.Study -> {
             val t = m.row.task
-            val due = dueLabel(m.row.due, today, null)
-            small = when {
-                m.row.overdue -> listOf(t.subject, stringResource(R.string.task_overdue)).filter { it.isNotBlank() }.joinToString(", ")
-                t.kind == SchoolTask.Test -> stringResource(R.string.moment_test, due)
-                t.subject.isBlank() -> due.replaceFirstChar { it.titlecase() }
-                else -> stringResource(R.string.moment_due, t.subject, due)
-            }
+            small = taskWhy(m.row, today)
             title = HomeRules.shortTitle(t)
             open = { actions.onOpenTask(t) }
             val work = focusText(t)
@@ -475,6 +466,21 @@ private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, eveni
             }
         }
     }
+}
+
+/** What the big title is: "Úloha, Physik, zajtra". A title alone does not say what to do or why it is there. */
+@Composable
+internal fun taskWhy(row: TaskRow, today: LocalDate, time: String? = null): String {
+    val due = if (row.overdue) stringResource(R.string.task_overdue) else dueLabel(row.due, today, time)
+    val kind = when (row.task.kind) {
+        SchoolTask.Test -> R.string.moment_test
+        SchoolTask.Project -> R.string.moment_project
+        SchoolTask.Homework -> R.string.moment_homework
+        else -> null
+    }?.let { stringResource(it) }
+    // A test's title already names its subject.
+    val subject = row.task.subject.takeIf { row.task.kind != SchoolTask.Test }
+    return listOfNotNull(kind, subject, due).filter { it.isNotBlank() }.joinToString(", ").replaceFirstChar { it.titlecase() }
 }
 
 /** The page's one filled button. */
@@ -610,7 +616,7 @@ private fun RowScope.Cell(label: String, content: Color, onLabel: () -> Unit, ke
     }
 }
 
-// --------------------------------------------------------------------------------- news and music
+// --------------------------------------------------------------------------------- music
 
 @Composable
 private fun QuietRow(icon: Int, text: String, content: Color, onClick: () -> Unit) {
@@ -622,13 +628,6 @@ private fun QuietRow(icon: Int, text: String, content: Color, onClick: () -> Uni
         Spacer(Modifier.width(14.dp))
         Text(text, style = line(16, content), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
     }
-}
-
-/** The first headline; a tap opens the day's brief with all of them. */
-@Composable
-private fun NewsRow(feed: Feed?, content: Color, actions: HomeActions) {
-    val f = feed ?: return
-    QuietRow(R.drawable.newspaper_24px, f.news.firstOrNull()?.title ?: stringResource(R.string.brief_title), content) { actions.onSheet(HomeSheet.Brief) }
 }
 
 @Composable

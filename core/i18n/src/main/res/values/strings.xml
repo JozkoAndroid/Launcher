@@ -1551,8 +1551,7 @@
     <string name="moment_lesson_until">%1$s until %2$s</string>
     <string name="moment_then">then %1$s</string>
     <string name="moment_next_at">Next at %1$s</string>
-    <string name="moment_test">Test %1$s</string>
-    <string name="moment_due">%1$s, %2$s</string>
+    <string name="moment_test">Study for the test</string>
     <string name="moment_start">Start %1$d min</string>
     <string name="moment_habit">This month %1$d of %2$d</string>
     <string name="moment_done">Done</string>
@@ -1649,4 +1648,11 @@
     <string name="docs_loose">Documents without an appointment</string>
     <string name="tv_health">Health for the TV</string>
     <string name="tv_health_info">Sleep and workouts from Samsung Health (length, distance, heart rate) are added to the values in your Schoolhelp. Only what was measured.</string>
+    <string name="moment_homework">Homework</string>
+    <string name="moment_project">Project</string>
+    <string name="focus_own">Other</string>
+    <string name="focus_own_title">How long?</string>
+    <string name="focus_own_set">Set</string>
+    <string name="focus_shorter">One minute less</string>
+    <string name="focus_longer">One minute more</string>
 </resources>

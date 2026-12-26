@@ -258,6 +258,10 @@ internal fun Quiet(text: String, modifier: Modifier = Modifier) =
 @Composable
 internal fun PageLine() = Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)))
 
+/** One dot per minute; for more than an hour one per five minutes, so it still fits. */
+@Composable
+internal fun MinuteDots(minutes: Int, gone: Float) = if (minutes <= 60) Dots(minutes, gone) else Dots((minutes + 4) / 5, gone / 5f)
+
 /** One dot per minute or per step, [done] of them (a part counts) in [color]; the launcher's motif for time. */
 @Composable
 internal fun Dots(count: Int, done: Float, modifier: Modifier = Modifier, perRow: Int = 15, color: Color = MaterialTheme.colorScheme.primary) {

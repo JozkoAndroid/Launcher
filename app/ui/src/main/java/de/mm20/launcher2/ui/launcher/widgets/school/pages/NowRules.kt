@@ -43,16 +43,17 @@ object NowRules {
             is Suggestion.Work -> {
                 val test = s.row.task.kind == SchoolTask.Test
                 when {
-                    s.row.overdue || s.days <= 1 -> if (test) 1 else 0
+                    !s.row.overdue && s.days <= 1 -> if (test) 1 else 0
                     test && s.days <= 3 -> 2
-                    test -> 5
-                    else -> 6
+                    s.row.overdue -> 3
+                    test -> 6
+                    else -> 7
                 }
             }
             // A step longer than the time there is still counts, but later.
-            is Suggestion.Step -> if (s.minutes == null || s.minutes <= minutes) 3 else 7
+            is Suggestion.Step -> if (s.minutes == null || s.minutes <= minutes) 4 else 8
             // Ten minutes are a habit's size, not a chapter's.
-            is Suggestion.Routine -> if (minutes <= 10) 2 else 4
+            is Suggestion.Routine -> if (minutes <= 10) 2 else 5
         }
         val work = rows.filter { !(it.row.task.kind == SchoolTask.Test && it.row.task.subject.lowercase() in planned) }
         return (work + steps.map { it.first } + routines).sortedBy(::rank)

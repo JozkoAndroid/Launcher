@@ -37,12 +37,13 @@ data class DayPart(val name: Name, val current: Boolean, val fill: Float) {
 
 object HomeRules {
     const val MaxTasks = 3
+    private const val TestSoonDays = 3L
     private val EveningFrom: LocalTime = LocalTime.of(18, 0)
     private val TomorrowFrom: LocalTime = LocalTime.of(21, 0)
 
     /**
-     * School time shows the lesson. After it, what helps most: work due by tomorrow, then a test this week,
-     * then the next work. On free days the weakest open habit comes before anything that is not due yet
+     * School time shows the lesson. After it, what helps most: work due today or tomorrow, a test within three
+     * days, overdue work, then a test this week, then the next work. On free days the weakest open habit comes before anything that is not due yet
      * (round 38). Late in the evening, once nothing is due, tomorrow's first lesson.
      */
     fun moment(feed: Feed, now: LocalDateTime, habits: List<Habit>): HomeMoment {
@@ -59,10 +60,13 @@ object HomeRules {
         val free = state is LessonState.Weekend || state is LessonState.DayOff
         val rows = BriefLogic.visibleTasks(feed.tasks, today)
         val work = rows.filter { it.task.kind == SchoolTask.Homework || it.task.kind == SchoolTask.Project }
-        val urgent = work.firstOrNull { !it.due.isAfter(today.plusDays(1)) }
+        // Round 43: something overdue no longer hides a test in the next days.
+        val urgent = work.firstOrNull { !it.overdue && !it.due.isAfter(today.plusDays(1)) }
+        val late = work.firstOrNull { it.overdue }
         val test = rows.firstOrNull { it.task.kind == SchoolTask.Test && it.due.isAfter(today) }
         if (urgent != null) return HomeMoment.Study(urgent)
         if (test != null && test.due == today.plusDays(1)) return HomeMoment.Study(test)
+        if (late != null) return HomeMoment.Study(test?.takeIf { !it.due.isAfter(today.plusDays(TestSoonDays)) } ?: late)
         if (!now.toLocalTime().isBefore(TomorrowFrom)) {
             BriefLogic.nextSchoolDay(feed, today)?.takeIf { it.date == today.plusDays(1) }?.let { return HomeMoment.Tomorrow(it.first) }
         }

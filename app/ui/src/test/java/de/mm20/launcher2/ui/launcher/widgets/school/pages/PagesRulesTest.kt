@@ -34,7 +34,7 @@ class PagesRulesTest {
             task("p5", SchoolTask.Project, 5), task("today", SchoolTask.Test, 0), task("date", SchoolTask.Appointment, 1),
         )
         val data = TodayData(day.toString(), listOf(PlanStep(0, "a", 20, "", false), PlanStep(1, "b", 40, "", false), PlanStep(2, "c", 5, "", true)), emptyList())
-        assertEquals(listOf("wlate", "wt3", "s0", "hr", "wt6", "wp5", "s1"), keys(NowRules.suggestions(f, data, listOf(habit("r")), now, 25)))
+        assertEquals(listOf("wt3", "wlate", "s0", "hr", "wt6", "wp5", "s1"), keys(NowRules.suggestions(f, data, listOf(habit("r")), now, 25)))
     }
 
     @Test

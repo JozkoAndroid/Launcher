@@ -219,7 +219,7 @@ internal fun <T> Segmented(
                     .clip(CircleShape)
                     .background(if (on) MaterialTheme.colorScheme.onSurface else Color.Transparent)
                     .clickable(role = Role.Tab) { onSelect(value) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = if (equal) 4.dp else 16.dp, vertical = 10.dp),
             )
         }
     }

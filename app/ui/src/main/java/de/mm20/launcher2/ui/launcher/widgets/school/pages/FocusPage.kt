@@ -31,7 +31,7 @@ import de.mm20.launcher2.ui.launcher.widgets.school.FocusMinutes
 import de.mm20.launcher2.ui.launcher.widgets.school.FocusTimer
 import de.mm20.launcher2.ui.launcher.widgets.school.SchoolFonts
 import de.mm20.launcher2.ui.launcher.widgets.school.SchoolTokens
-import de.mm20.launcher2.ui.launcher.widgets.school.Segmented
+import de.mm20.launcher2.ui.launcher.widgets.school.LengthPicker
 import de.mm20.launcher2.ui.launcher.widgets.school.clock
 import de.mm20.launcher2.ui.launcher.widgets.school.rememberFocusLeft
 
@@ -92,7 +92,7 @@ internal fun FocusContent(
                     QuietInk(stringResource(R.string.focus_cancel), onClick = onStop)
                 }
                 else -> {
-                    Segmented(FocusMinutes.map { it to stringResource(R.string.day_minutes, it) }, minutes, onMinutes, Modifier.fillMaxWidth(), equal = true)
+                    LengthPicker(FocusMinutes, minutes, onMinutes)
                     Spacer(Modifier.height(12.dp))
                     WideInk(stringResource(R.string.now_start), onClick = onStart)
                 }
@@ -105,7 +105,7 @@ internal fun FocusContent(
             autoSize = androidx.compose.foundation.text.TextAutoSize.StepBased(minFontSize = 40.sp, maxFontSize = 96.sp))
         Spacer(Modifier.height(20.dp))
         val gone = if (over) minutes.toFloat() else if (left == null) 0f else minutes - left / 60_000f
-        Dots(minutes, gone)
+        MinuteDots(minutes, gone)
         Spacer(Modifier.height(24.dp))
         val names = BlockedApps.joinToString(", ") { it.second }
         when {

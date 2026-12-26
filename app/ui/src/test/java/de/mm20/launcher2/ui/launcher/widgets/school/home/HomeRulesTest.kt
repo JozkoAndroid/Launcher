@@ -158,4 +158,20 @@ class HomeRulesTest {
         // Yesterday's night is not today's sleep, and nothing measured says nothing.
         assertNull(TvHealth.json(listOf(TvHealth.Night(day.minusDays(2).atTime(23, 0), day.minusDays(1).atTime(7, 0))), emptyList(), day))
     }
+
+    @Test
+    fun aTestSoonComesBeforeOverdueWork_butNotBeforeWorkForTomorrow() {
+        val late = task(SchoolTask.Homework, "late", day.minusDays(2))
+        val tomorrow = task(SchoolTask.Homework, "tomorrow", day.plusDays(1))
+        fun top(vararg t: SchoolTask) = (HomeRules.moment(feed(t.toList()), at("16:30"), emptyList()) as HomeMoment.Study).row.task.title
+        assertEquals("soon", top(late, task(SchoolTask.Test, "soon", day.plusDays(3))))
+        assertEquals("late", top(late, task(SchoolTask.Test, "far", day.plusDays(5))))
+        assertEquals("tomorrow", top(late, tomorrow, task(SchoolTask.Test, "soon", day.plusDays(3))))
+    }
+
+    @Test
+    fun anOwnFocusLengthStaysInItsRange() {
+        assertEquals(listOf(5, 45, 180), listOf(1f, 46.4f, 300f).map { de.mm20.launcher2.ui.launcher.widgets.school.FocusLength.snap(it) })
+        assertEquals(47, de.mm20.launcher2.ui.launcher.widgets.school.FocusLength.clamp(47))
+    }
 }

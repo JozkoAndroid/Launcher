@@ -1411,8 +1411,7 @@
     <string name="moment_lesson_until">%1$s do %2$s</string>
     <string name="moment_then">potom %1$s</string>
     <string name="moment_next_at">Najbližšie o %1$s</string>
-    <string name="moment_test">Test %1$s</string>
-    <string name="moment_due">%1$s, %2$s</string>
+    <string name="moment_test">Uč sa na test</string>
     <string name="moment_start">Začať %1$d min</string>
     <string name="moment_habit">Tento mesiac %1$d z %2$d</string>
     <string name="moment_done">Hotovo</string>
@@ -1513,4 +1512,11 @@
     <string name="docs_loose">Dokumenty bez termínu</string>
     <string name="tv_health">Zdravie pre televízor</string>
     <string name="tv_health_info">Spánok a tréningy zo Samsung Health (dĺžka, vzdialenosť, pulz) sa pridajú k údajom v tvojom Schoolhelpe. Len namerané hodnoty.</string>
+    <string name="moment_homework">Úloha</string>
+    <string name="moment_project">Projekt</string>
+    <string name="focus_own">Iné</string>
+    <string name="focus_own_title">Ako dlho?</string>
+    <string name="focus_own_set">Nastaviť</string>
+    <string name="focus_shorter">O minútu menej</string>
+    <string name="focus_longer">O minútu viac</string>
 </resources>

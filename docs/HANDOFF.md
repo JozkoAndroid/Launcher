@@ -490,3 +490,13 @@ run the tests, then ask me for the device results of section 7 before changing g
 - Pictures for cover, Fold and tablet: `PagesScreenshotTest`. Rules: `PagesRulesTest`, `AbiRulesTest`.
 - Not on a device yet: rounds 40 to 42. Watch: fade between launcher and page, home button closing a page, keyboard on the
   Abitur and Dokumenty fields, a session ending while its page is open, the next alarm on Samsung's clock.
+
+## Round 43: clearer home, own focus length
+
+- **No news on home** (user: "a random news article" under the tasks). News only in Prehľad. The room goes to a third task on small screens.
+- **The big line says what it is**: `taskWhy` gives "Úloha, Physik, zajtra" or "Uč sa na test, piatok", the same on home, Môj deň and Čo teraz.
+  A topic alone (the mockup's "Kondenzátory") must never be the big line.
+- **Order**: work due today or tomorrow, test within 3 days, overdue work, then as before. Before, old overdue work hid a test.
+- **Own focus length** (`FocusLength.kt`): "Iné" next to 15, 20, 30 opens a slider (5 to 180) with buttons to the minute. Also in Čo teraz,
+  in Môj deň and in the focus widget. Over an hour one dot is five minutes. "Začať 20 min" on home stays 20.
+- `docs/TV-HANDOFF.md`: short handoff for the TV app; keep it and `docs/TV-SYNC.md` true when features change.

@@ -47,6 +47,12 @@ internal object PagesFrame {
     @Composable fun Focus(running: Boolean, light: Boolean = false) = Page(light) {
         FocusContent("Učenie: Physik", if (running) 20 else 30, if (running) 12 * 60_000L + 34_000 else null, false, 40, canBlock = running, notify = true)
     }
+    @Composable fun OwnLength() = Page(false) {
+        FocusContent("Učenie: Physik", 47, null, false, 40, canBlock = true, notify = true)
+        androidx.compose.material3.Surface(Modifier.padding(24.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)) {
+            Box(Modifier.padding(24.dp)) { de.mm20.launcher2.ui.launcher.widgets.school.LengthContent(47) {} }
+        }
+    }
     @Composable fun Now(light: Boolean = false) = Page(light) { NowContent(Suggestion.Work(row, 3), 25, 40, HomeFrame.day, true) }
     @Composable fun Close(light: Boolean = false) = Page(light) {
         val now = HomeFrame.day.atTime(21, 10)
@@ -78,6 +84,7 @@ class PagesScreenshotTest {
     @Test fun habits() = paparazzi.snapshot { PagesFrame.Habits() }
     @Test fun focus_setup() = paparazzi.snapshot { PagesFrame.Focus(false) }
     @Test fun focus_running_bright() = paparazzi.snapshot { PagesFrame.Focus(true, light = true) }
+    @Test fun focus_ownLength() = paparazzi.snapshot { PagesFrame.OwnLength() }
     @Test fun now() = paparazzi.snapshot { PagesFrame.Now() }
     @Test fun close() = paparazzi.snapshot { PagesFrame.Close() }
     @Test fun abi() = paparazzi.snapshot { PagesFrame.Abi() }
