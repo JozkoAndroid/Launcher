@@ -1310,7 +1310,6 @@
     <string name="habits_save">Save</string>
     <string name="habits_delete">Delete</string>
     <string name="habits_delete_confirm">Really delete</string>
-    <string name="habits_section">Habits</string>
     <string name="habit_preset_reading">Reading</string>
     <string name="habit_preset_reading_goal">20 pages</string>
     <string name="habit_preset_workout">Workout</string>
@@ -1414,20 +1413,37 @@
     <string name="chip_accent">Accent color</string>
     <string name="lesson_until_left">until %1$s · %2$d min left</string>
     <string name="lesson_next_at">Next: %1$s at %2$s</string>
-    <plurals name="day_open">
-        <item quantity="one">%d open</item>
-        <item quantity="other">%d open</item>
+    <plurals name="day_things_left">
+        <item quantity="one">%d thing left</item>
+        <item quantity="other">%d things left</item>
     </plurals>
-    <string name="day_section_lessons">Timetable</string>
-    <string name="day_section_plan">After school</string>
-    <string name="day_section_todos">My tasks</string>
-    <string name="day_minutes_total">%1$d min left</string>
+    <plurals name="day_after_school">
+        <item quantity="one">then %d thing</item>
+        <item quantity="other">then %d things</item>
+    </plurals>
+    <plurals name="day_lessons_over">
+        <item quantity="one">%d lesson behind you</item>
+        <item quantity="other">%d lessons behind you</item>
+    </plurals>
+    <plurals name="day_done_count">
+        <item quantity="one">%d thing done</item>
+        <item quantity="other">%d things done</item>
+    </plurals>
+    <string name="day_school_until">School until %1$s</string>
+    <string name="day_all_done">All done</string>
+    <string name="day_plan_minutes">plan %1$d min</string>
+    <string name="day_from_plan">from today\'s plan</string>
+    <string name="day_own">My task</string>
+    <string name="day_lesson_in">at %1$s, in %2$s</string>
+    <string name="day_lesson_left">until %1$s, %2$s left</string>
+    <string name="day_hours_minutes">%1$d h %2$d min</string>
+    <string name="day_tomorrow_first">Tomorrow: %1$s</string>
     <string name="day_minutes">%1$d min</string>
     <string name="day_todos_empty">Nothing yet. Type or say what you don\'t want to forget.</string>
     <string name="day_mark_open">Mark as not done</string>
     <string name="day_mode_task">Task</string>
     <string name="day_mode_ask">Ask</string>
-    <string name="day_capture_hint">What shouldn\'t you forget?</string>
+    <string name="day_capture_hint">New task</string>
     <string name="day_add">Add task</string>
     <plurals name="glance_days_in">
         <item quantity="one">%d day</item>

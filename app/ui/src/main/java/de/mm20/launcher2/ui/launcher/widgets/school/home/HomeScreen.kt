@@ -459,7 +459,7 @@ private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, wide:
 
 /** The page's one filled button. */
 @Composable
-private fun InkPill(label: String, content: Color, onClick: () -> Unit) {
+internal fun InkPill(label: String, content: Color, onClick: () -> Unit) {
     val onInk = if (content.luminance() > 0.5f) Color(0xFF16181C) else Color(0xFFF4F4F6)
     Box(
         Modifier.heightIn(min = 50.dp).clip(CircleShape).background(content).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 22.dp),

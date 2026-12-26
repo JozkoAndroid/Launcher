@@ -341,8 +341,25 @@ the rest findable without hunting. Judge every addition by that.
   a second writer would overwrite it. The TV app is `JozkoAndroid/moj-den-tv` (Tizen web app).
 - Not on a device yet: everything here. Watch: long press on a folder, the handle's animation, text on the real wallpaper,
   the note in Schoolhelp.
-- Next, in the agreed order: Môj deň, Moje + apps, habits + focus, Čo teraz + Zavrieť deň, Abi-Stand (link pasted once,
+- Next, in the agreed order (Môj deň done in round 41): Moje + apps, habits + focus, Čo teraz + Zavrieť deň, Abi-Stand (link pasted once,
   `SecretStore`), JezoDrive (needs its redirect setting), tablet and Fold.
+
+## Round 41: Môj deň as one line (built)
+
+- `widgets/school/day/DayRules.kt` (pure, tested) turns lessons, school tasks, Schoolhelp's plan, own tasks and habits into
+  one `DayLine`: behind you (one row each for lessons and finished things, a tap opens them), ticked during this visit
+  (stays, so a wrong tap can be undone), now, the rest, tomorrow's first lesson from 18:00. `DayLineUi.kt` draws it.
+- "Now" follows `HomeRules.moment`, so home and Môj deň agree on school work. Home knows neither the plan nor the own tasks,
+  so without school work Môj deň may name a plan step where home names a habit.
+- School tasks are new on this page: due by tomorrow, overdue, or the one for now. A test with an open plan step of the same
+  subject is shown once, as the step.
+- **No invented times.** The mockup had clock times for tasks and habits; the data has none. Only lessons and appointments
+  show a time.
+- Row keys must stay unique (`distinctBy` in the rules): parallel lessons would crash the list.
+- While a focus session runs its countdown is the one big thing; other start buttons are hidden.
+- The bar, chat, dictation and focus code did not change. The list fades out above the bar.
+- Tablet: same line, centred. The horizontal version of the mockup waits for the tablet step.
+- Not on a device yet: scrolling and tick animation, the fade while swiping between pages.
 
 ## 5a. Round 22
 

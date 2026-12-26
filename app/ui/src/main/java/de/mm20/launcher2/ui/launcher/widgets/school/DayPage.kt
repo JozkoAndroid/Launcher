@@ -1,21 +1,13 @@
 package de.mm20.launcher2.ui.launcher.widgets.school
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
@@ -26,15 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -49,37 +33,39 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import de.mm20.launcher2.schoolbrief.BriefRepository
-import de.mm20.launcher2.schoolbrief.Feed
-import de.mm20.launcher2.schoolbrief.Lesson
-import de.mm20.launcher2.schoolbrief.PlanStep
+import de.mm20.launcher2.schoolbrief.SchoolTask
+import de.mm20.launcher2.schoolbrief.TaskRow
 import de.mm20.launcher2.schoolbrief.TodayData
-import de.mm20.launcher2.schoolbrief.Todo
 import de.mm20.launcher2.ui.R
+import de.mm20.launcher2.ui.launcher.widgets.school.day.DayActions
+import de.mm20.launcher2.ui.launcher.widgets.school.day.DayHeader
+import de.mm20.launcher2.ui.launcher.widgets.school.day.DayItem
+import de.mm20.launcher2.ui.launcher.widgets.school.day.DayLine
+import de.mm20.launcher2.ui.launcher.widgets.school.day.DayRules
+import de.mm20.launcher2.ui.launcher.widgets.school.day.DayWidth
+import de.mm20.launcher2.ui.launcher.widgets.school.day.dayLine
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitStore
+import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeSheet
+import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeSheetHost
+import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeSheets
 import kotlinx.coroutines.flow.StateFlow
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
 
 class DayVM : ViewModel(), KoinComponent {
     private val brief: BriefRepository by inject()
@@ -92,9 +78,9 @@ class DayVM : ViewModel(), KoinComponent {
 }
 
 /**
- * "Môj deň" (round 7, the page to the left of home): today's timeline (lessons, Schoolhelp's plan, my own
- * tasks) and one primary action at the bottom: write or say a task, saved to Schoolhelp as an "eigene
- * Aufgabe". The same bar switches to asking the assistant and to a focus session (round 15).
+ * "Môj deň" (round 7, the page to the left of home): the day as one line (round 41, `day/DayRules`): lessons,
+ * school work, Schoolhelp's plan, my own tasks and habits. The bar at the bottom adds a task (saved to
+ * Schoolhelp as an "eigene Aufgabe"), asks the assistant or starts a focus session (round 15).
  */
 @Composable
 fun DayPage(
@@ -125,33 +111,58 @@ fun DayPage(
         onPauseOrDispose {}
     }
     val chatVM: SchoolChatVM = viewModel(key = "school-chat")
-    // Round 37: today's habits between the plan and the tasks.
-    androidx.compose.runtime.remember { de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitStore.load(context) }
-    val habitList by de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitStore.habits.collectAsState()
+    // Round 37: today's habits, on the same line.
+    val habitList = de.mm20.launcher2.ui.launcher.widgets.school.habits.habits()
+    val session by FocusTimer.current(context).collectAsState()
+    val startFocus = rememberFocusStarter()
+    val sheets = androidx.compose.runtime.remember { HomeSheets() }
+    // What was ticked while the page is open stays on the line, so a wrong tap can be taken back.
+    var kept by androidx.compose.runtime.remember { mutableStateOf(emptyList<TaskRow>()) }
+    var stay by androidx.compose.runtime.remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(leaving, now.toLocalDate()) { if (leaving || stay.isNotEmpty()) { kept = emptyList(); stay = emptySet() } }
+    val line = androidx.compose.runtime.remember(feed, today, habitList, now, kept, stay) { DayRules.line(feed, today, habitList, now, kept, stay) }
     DayContent(
-        feed = feed, today = today, now = now, listState = listState,
+        line = line, offline = today?.offline == true, pending = today?.todos?.any { it.pending } == true,
+        focusing = session != null, leaving = leaving, now = now, listState = listState,
         mode = mode, onMode = { mode = it },
         canBlock = canBlock, onEnableBlocking = { FocusGuard.requestMissing(context) },
         retry = { SyncRow() },
-        onAdd = vm::add, onTodo = vm::setTodo, onStep = vm::setStep,
+        onAdd = vm::add,
+        actions = DayActions(
+            onTick = { i ->
+                val done = !i.done
+                stay = if (done) stay + i.key else stay - i.key
+                when (i) {
+                    is DayItem.Work -> {
+                        kept = if (done) kept + i.row else kept.filter { it.task.id != i.row.task.id }
+                        brief.markDone(i.row.task.id, done)
+                    }
+                    is DayItem.Step -> vm.setStep(i.step.index, done)
+                    is DayItem.Own -> vm.setTodo(i.todo.id, done)
+                    is DayItem.Routine -> HabitStore.toggle(i.habit.id, now.toLocalDate())
+                    is DayItem.Class -> {}
+                }
+            },
+            onFocus = startFocus,
+            onOpen = { t -> if (t.kind == SchoolTask.Test) sheets.open = HomeSheet.Test(t.title) else Links.openSchoolhelp(context) },
+        ),
         chat = { part, modifier -> ChatDock(modifier, bottomInset = 0.dp, part = part) },
         conversation = { chatConversation(chatVM) },
-        habits = {
-            with(de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitsDay) {
-                section(now.toLocalDate(), habitList) { DaySection(stringResource(R.string.habits_section)) }
-            }
-        },
         conversationKey = chatVM.messages.size.takeIf { it > 0 }?.let { it to chatVM.thinking },
         topAction = { ChatRecentButton(it) },
         barProgress = progress,
     )
+    HomeSheetHost(sheets)
 }
 
 @Composable
 internal fun DayContent(
-    feed: Feed?,
-    today: TodayData?,
+    line: DayLine,
     now: LocalDateTime,
+    offline: Boolean = false,
+    pending: Boolean = false,
+    focusing: Boolean = false,
+    leaving: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
     mode: DayBarMode,
     onMode: (DayBarMode) -> Unit,
@@ -159,25 +170,17 @@ internal fun DayContent(
     onEnableBlocking: () -> Unit = {},
     retry: @Composable () -> Unit = {},
     onAdd: (String) -> Unit,
-    onTodo: (String, Boolean) -> Unit,
-    onStep: (Int, Boolean) -> Unit,
+    actions: DayActions = DayActions(),
     chat: @Composable (ChatPart, Modifier) -> Unit,
     conversation: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
-    habits: androidx.compose.foundation.lazy.LazyListScope.() -> Unit = {},
     conversationKey: Any? = null,
     topAction: @Composable (Modifier) -> Unit = {},
     barProgress: () -> Float = { 1f },
 ) {
-    val locale = LocalConfiguration.current.locales[0]
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val bottom = WindowInsets.ime.union(WindowInsets.navigationBars).asPaddingValues().calculateBottomPadding()
-    val date = now.toLocalDate()
-    val lessons = feed?.let { lessonsOn(it, date) }.orEmpty()
-    val time = now.toLocalTime().toString().take(5)
-    // Lessons only while they still matter: before and during school.
-    val showLessons = lessons.isNotEmpty() && lessons.last().end > time
-    val openTodos = today?.todos?.count { !it.done } ?: 0
-    val openSteps = today?.steps?.count { !it.done } ?: 0
+    // Which of the two rows of finished things are open; closed again on the next visit.
+    var expanded by androidx.compose.runtime.remember(leaving) { mutableStateOf(emptySet<String>()) }
     // The list ends above the bottom frame, whatever its height in each mode (the chat's last message
     // stays visible above the bar).
     val density = androidx.compose.ui.platform.LocalDensity.current
@@ -195,55 +198,41 @@ internal fun DayContent(
         // Transparent like the widget panel (round 13): the scaffold's page scrim slides with the page.
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
-                Modifier.fillMaxSize(),
+                // The list fades out before the bar instead of running under it (round 41).
+                Modifier.fillMaxSize().graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithContent {
+                    drawContent()
+                    if (frameHeight > 0) {
+                        val edge = size.height - frameHeight
+                        drawRect(
+                            Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = edge - 12.dp.toPx(), endY = edge + 20.dp.toPx()),
+                            topLeft = Offset(0f, edge - 12.dp.toPx()), blendMode = BlendMode.DstIn,
+                        )
+                    }
+                },
                 state = listState,
                 contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = top + 28.dp, bottom = listBottom),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                item {
-                    Column(Modifier.widthIn(max = 640.dp).fillMaxWidth()) {
-                        Text(
-                            date.format(DateTimeFormatter.ofPattern("EEEE", locale)).replaceFirstChar { it.titlecase(locale) },
-                            // The page title in the soft serif: "Môj deň" reads like a journal, home like a dashboard.
-                            style = SchoolFonts.serifDisplay(44),
-                        )
-                        val summary = listOfNotNull(
-                            date.format(DateTimeFormatter.ofPattern("d. MMMM", locale)),
-                            (openTodos + openSteps).takeIf { it > 0 }?.let { pluralStringResource(R.plurals.day_open, it, it) },
-                        ).joinToString(" · ")
-                        Text(summary, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (today?.offline == true) {
-                            // Honest status: nothing is lost, it waits on the phone.
-                            Spacer(Modifier.height(8.dp))
-                            Secondary(stringResource(R.string.day_offline))
-                        }
+                item(key = "header") {
+                    Column(Modifier.widthIn(max = DayWidth).fillMaxWidth()) {
+                        DayHeader(line, now.toLocalDate())
+                        // Honest status: nothing is lost, it waits on the phone.
+                        if (offline) Secondary(stringResource(R.string.day_offline))
                         // Round 25: waiting changes can be sent on demand (device test: stuck after an outage).
-                        if (today?.offline == true || today?.todos?.any { it.pending } == true) retry()
+                        if (offline || pending) retry()
                     }
                 }
-                item { FocusPanel() }
-                if (showLessons) {
-                    item { DaySection(stringResource(R.string.day_section_lessons)) }
-                    items(lessons, key = { "l" + it.start }) { l -> LessonLine(l, time) }
-                }
-                if (today != null && today.steps.isNotEmpty()) {
-                    val minutes = today.steps.filter { !it.done }.sumOf { it.minutes ?: 0 }
-                    item { DaySection(stringResource(R.string.day_section_plan), minutes.takeIf { it > 0 }?.let { stringResource(R.string.day_minutes_total, it) }) }
-                    items(today.steps, key = { "s" + it.index }) { s -> StepLine(s, onStep) }
-                }
-                habits()
-                item { DaySection(stringResource(R.string.day_section_todos)) }
-                if (today == null || today.todos.isEmpty()) {
-                    item {
-                        Text(
-                            stringResource(R.string.day_todos_empty),
-                            style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(vertical = 8.dp),
-                        )
-                    }
-                } else {
-                    // Open first, then the done ones (struck through) until Schoolhelp clears them.
-                    items(today.todos.sortedBy { it.done }, key = { "t" + it.id }) { t -> TodoLine(t, onTodo) }
+                item(key = "focus") { FocusPanel(Modifier.padding(bottom = 20.dp)) }
+                dayLine(
+                    line, now, focusing, expanded,
+                    onExpand = { expanded = if (it in expanded) expanded - it else expanded + it }, actions = actions,
+                )
+                if (line.isEmpty) item(key = "empty") {
+                    Text(
+                        stringResource(R.string.day_todos_empty),
+                        style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.widthIn(max = DayWidth).fillMaxWidth().padding(vertical = 8.dp),
+                    )
                 }
                 if (mode == DayBarMode.Ask) conversation()
             }
@@ -272,7 +261,8 @@ internal fun DayContent(
                 // Round 15 (device test: "the bars are not consistent, the size and placement change"): one
                 // frame for every mode. What a mode adds (the chat, its quick questions, the focus note) sits
                 // above the switch; the switch and the bar keep the same place, width and size in all three.
-                val frame = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp)
+                // As wide as the line above it, plus its own margin.
+                val frame = Modifier.widthIn(max = DayWidth + 32.dp).fillMaxWidth().padding(horizontal = 16.dp)
                 when (mode) {
                     DayBarMode.Task -> {}
                     DayBarMode.Ask -> chat(ChatPart.Above, frame.padding(bottom = 8.dp))
@@ -300,104 +290,6 @@ internal fun DayContent(
 
 /** What the bottom bar of "Môj deň" does: add a task, ask the assistant, or focus. */
 enum class DayBarMode { Task, Ask, Focus }
-
-@Composable
-private fun DaySection(title: String, trailing: String? = null) {
-    Row(
-        Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(top = 28.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            title, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold, fontSize = 13.sp),
-            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f),
-        )
-        trailing?.let { Text(it, style = MaterialTheme.typography.labelMedium.merge(SchoolTokens.Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    }
-}
-
-/** "08:00  Physik": the running lesson carries the accent dot, past ones fade. */
-@Composable
-private fun LessonLine(l: Lesson, now: String) {
-    val past = l.end <= now
-    val current = l.start <= now && now < l.end
-    Row(
-        Modifier.widthIn(max = 640.dp).fillMaxWidth().heightIn(min = 44.dp).alpha(if (past) 0.45f else 1f),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(l.start, style = MaterialTheme.typography.bodyMedium.merge(SchoolTokens.Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(56.dp))
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (current) MaterialTheme.colorScheme.primary else subjectColors(l.subject).container))
-        Spacer(Modifier.width(14.dp))
-        Text(
-            l.subject,
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal),
-            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
-        )
-        Text("– " + l.end, style = MaterialTheme.typography.bodyMedium.merge(SchoolTokens.Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun StepLine(s: PlanStep, onStep: (Int, Boolean) -> Unit) {
-    val startFocus = rememberFocusStarter()
-    CheckLine(
-        text = s.text, done = s.done,
-        meta = listOfNotNull(s.minutes?.let { stringResource(R.string.day_minutes, it) }, s.subject.takeIf { it.isNotBlank() }).joinToString(" · "),
-        onToggle = { onStep(s.index, !s.done) },
-        trailing = if (s.done || s.minutes == null) null else ({
-            IconButton(onClick = { startFocus(s.index, s.text, s.minutes ?: return@IconButton) }) {
-                Icon(painterResource(R.drawable.play_arrow_24px), contentDescription = stringResource(R.string.focus_start, s.minutes ?: 0))
-            }
-        }),
-    )
-}
-
-@Composable
-private fun TodoLine(t: Todo, onTodo: (String, Boolean) -> Unit) {
-    CheckLine(text = t.text, done = t.done, meta = if (t.pending) stringResource(R.string.day_pending) else null, onToggle = { onTodo(t.id, !t.done) })
-}
-
-/** One checkable row: the whole row toggles; done = filled circle, struck-through text. */
-@Composable
-private fun CheckLine(text: String, done: Boolean, meta: String?, onToggle: () -> Unit, trailing: (@Composable () -> Unit)? = null) {
-    val ring by animateColorAsState(if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface, label = "ring")
-    // Round 38: the habits' burst on a tick, here too.
-    val burst = de.mm20.launcher2.ui.launcher.widgets.school.habits.rememberTickBurst()
-    val ink = MaterialTheme.colorScheme.onSurface
-    val accent = MaterialTheme.colorScheme.primary
-    val label = stringResource(if (done) R.string.day_mark_open else R.string.task_done)
-    Row(
-        Modifier
-            .widthIn(max = 640.dp)
-            .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .clip(RoundedCornerShape(SchoolTokens.ItemRadius))
-            .clickable(role = Role.Checkbox) { if (!done) burst.play(); onToggle() }
-            .semantics { contentDescription = "$label: $text" }
-            .padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
-            Modifier.size(22.dp)
-                .then(with(de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitsDay) { Modifier.burst(burst, ink, accent) })
-                .clip(CircleShape)
-                .then(if (done) Modifier.background(ring) else Modifier.border(2.dp, ring, CircleShape)),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (done) Icon(painterResource(R.drawable.check_20px), null, tint = MaterialTheme.colorScheme.surface, modifier = Modifier.size(16.dp))
-        }
-        Spacer(Modifier.width(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (done) TextDecoration.LineThrough else null),
-                color = if (done) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-                maxLines = 3, overflow = TextOverflow.Ellipsis,
-            )
-            if (!meta.isNullOrBlank()) Secondary(meta)
-        }
-        trailing?.invoke()
-    }
-}
 
 /** Type or say a task; Enter or the ink button saves it. */
 @Composable

@@ -1148,7 +1148,6 @@
     <string name="habits_save">Uložiť</string>
     <string name="habits_delete">Odstrániť</string>
     <string name="habits_delete_confirm">Naozaj odstrániť</string>
-    <string name="habits_section">Návyky</string>
     <string name="habit_preset_reading">Čítanie</string>
     <string name="habit_preset_reading_goal">20 strán</string>
     <string name="habit_preset_workout">Cvičenie</string>
@@ -1260,22 +1259,45 @@
     <string name="chip_accent">Farba tapety</string>
     <string name="lesson_until_left">do %1$s · ešte %2$d min</string>
     <string name="lesson_next_at">Ďalej %1$s o %2$s</string>
-    <plurals name="day_open">
-        <item quantity="one">%d otvorená</item>
-        <item quantity="few">%d otvorené</item>
-        <item quantity="many">%d otvorených</item>
-        <item quantity="other">%d otvorených</item>
+    <plurals name="day_things_left">
+        <item quantity="one">Ešte %d vec</item>
+        <item quantity="few">Ešte %d veci</item>
+        <item quantity="many">Ešte %d veci</item>
+        <item quantity="other">Ešte %d vecí</item>
     </plurals>
-    <string name="day_section_lessons">Rozvrh</string>
-    <string name="day_section_plan">Po škole</string>
-    <string name="day_section_todos">Moje úlohy</string>
-    <string name="day_minutes_total">ešte %1$d min</string>
+    <plurals name="day_after_school">
+        <item quantity="one">potom %d vec</item>
+        <item quantity="few">potom %d veci</item>
+        <item quantity="many">potom %d veci</item>
+        <item quantity="other">potom %d vecí</item>
+    </plurals>
+    <plurals name="day_lessons_over">
+        <item quantity="one">%d hodina za tebou</item>
+        <item quantity="few">%d hodiny za tebou</item>
+        <item quantity="many">%d hodiny za tebou</item>
+        <item quantity="other">%d hodín za tebou</item>
+    </plurals>
+    <plurals name="day_done_count">
+        <item quantity="one">%d hotová vec</item>
+        <item quantity="few">%d hotové veci</item>
+        <item quantity="many">%d hotovej veci</item>
+        <item quantity="other">%d hotových vecí</item>
+    </plurals>
+    <string name="day_school_until">Škola do %1$s</string>
+    <string name="day_all_done">Všetko hotové</string>
+    <string name="day_plan_minutes">plán %1$d min</string>
+    <string name="day_from_plan">z plánu na dnes</string>
+    <string name="day_own">Moja úloha</string>
+    <string name="day_lesson_in">o %1$s, ešte %2$s</string>
+    <string name="day_lesson_left">do %1$s, ešte %2$s</string>
+    <string name="day_hours_minutes">%1$d h %2$d min</string>
+    <string name="day_tomorrow_first">Zajtra: %1$s</string>
     <string name="day_minutes">%1$d min</string>
     <string name="day_todos_empty">Zatiaľ nič. Napíš alebo povedz, čo nechceš zabudnúť.</string>
     <string name="day_mark_open">Označiť ako nehotové</string>
     <string name="day_mode_task">Úloha</string>
     <string name="day_mode_ask">Opýtaj sa</string>
-    <string name="day_capture_hint">Čo nechceš zabudnúť?</string>
+    <string name="day_capture_hint">Nová úloha</string>
     <string name="day_add">Pridať úlohu</string>
     <plurals name="glance_days_in">
         <item quantity="one">%d deň</item>
