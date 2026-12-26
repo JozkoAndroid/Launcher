@@ -156,7 +156,7 @@ object HabitStore {
 
 /**
  * Round 38 (user: "sync across my tablet and my phone"): two notes in the private Fach "Návyky":
- * "Návyky – dáta" holds the state as one token ([HabitSyncData]); every launcher reads it, merges, and
+ * "Návyky dáta" holds the state as one token ([HabitSyncData]); every launcher reads it, merges, and
  * writes it back when its merge differs. "Návyky <year>" is the readable summary for the student and
  * Claude. All through the launcher's existing Schoolhelp client ([BriefRepository.schoolhelpAction]), so
  * the connection code is untouched. Runs 20 s after a change, at start and when the launcher comes back
@@ -164,7 +164,8 @@ object HabitStore {
  */
 object HabitSync {
     const val Folder = "Návyky"
-    const val DataNote = "Návyky – dáta"
+    // No dash in the name: a name Schoolhelp might normalize would never be found again.
+    const val DataNote = "Návyky dáta"
     private const val PushDelayMs = 20_000L
     private const val PullEveryMs = 60_000L
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

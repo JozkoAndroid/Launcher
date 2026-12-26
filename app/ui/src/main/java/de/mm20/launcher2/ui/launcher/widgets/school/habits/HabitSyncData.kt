@@ -31,7 +31,7 @@ data class HabitState(
 
 /**
  * Sync (round 38, user: "the same habits on my tablet and my phone"). Each launcher keeps its own copy
- * and merges with the copy in the Schoolhelp note "Návyky – dáta":
+ * and merges with the copy in the Schoolhelp note "Návyky dáta":
  * - a day ticked on one device and untouched on the other stays ticked; when both changed it, the later
  *   change wins (so an untick travels too) ([Habit.changes]);
  * - name, icon, days and goal: the later edit wins ([Habit.edited]);

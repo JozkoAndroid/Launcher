@@ -275,7 +275,7 @@ refresh(forceBrief) which flushes first, so waiting tasks go out right after rec
 - Sync (`HabitSyncData`, `HabitSync`): state = habits + `deleted` tombstones + `orderAt`; per habit
   `edited` (definition, later wins) and `changes` (day -> ms of the last tick/untick; later wins, days
   without a record merge as a union; records older than 120 days dropped). Stored as JSON on the phone
-  (prefs `school_habits` key `state_v2`; round 37's list is migrated) and in Schoolhelp note "Návyky – dáta"
+  (prefs `school_habits` key `state_v2`; round 37's list is migrated) and in Schoolhelp note "Návyky dáta"
   (Fach "Návyky") as `NAVYKY-DATA-V1:<base64>:END`. Sync: 20 s after a change, at start, on return (max
   once a minute): list_notes, read (paged text), merge, write back if different (base_version), plus the
   readable "Návyky <year>". A read that fails for an existing note aborts (never overwrite unread).
