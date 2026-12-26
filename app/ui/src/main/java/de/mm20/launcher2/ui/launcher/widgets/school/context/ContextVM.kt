@@ -134,6 +134,9 @@ class ContextVM(app: Application) : AndroidViewModel(app), KoinComponent {
     fun lunchCandidates() = ContextSources.lunchAppCandidates(getApplication())
     fun appLabel(pkg: String) = ContextSources.appLabel(getApplication(), pkg)
 
+    /** The day the polled values were read on: after a night the old ones are still here for a moment. */
+    val readOn = MutableStateFlow<LocalDate?>(null)
+
     private suspend fun readPolled(): List<ContextCard> {
         val ctx = getApplication<Application>()
         val zone = ZoneId.systemDefault()
@@ -155,6 +158,7 @@ class ContextVM(app: Application) : AndroidViewModel(app), KoinComponent {
         }
         ContextSources.stepsToday(ctx, zone)?.let { steps -> out += ContextCard.Steps(steps, s.stepsGoal) }
         ContextSources.instagramMinutes(ctx, now, zone)?.let { min -> out += ContextCard.Instagram(min) }
+        readOn.value = today
         return out
     }
 

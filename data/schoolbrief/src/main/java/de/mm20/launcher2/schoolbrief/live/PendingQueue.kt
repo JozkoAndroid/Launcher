@@ -36,6 +36,10 @@ internal class PendingQueue(private val file: File) {
     @Synchronized
     fun add(op: PendingOp) = write(all() + op)
 
+    /** [op] instead of every waiting one [same] as it: only the last tick of a task counts. */
+    @Synchronized
+    fun put(op: PendingOp, same: (PendingOp) -> Boolean) = write(all().filterNot(same) + op)
+
     @Synchronized
     fun remove(op: PendingOp) = write(all().let { list -> list.toMutableList().apply { remove(op) } })
 
@@ -49,5 +53,29 @@ internal class PendingQueue(private val file: File) {
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeText(Json.encodeToString(serializer, list))
         tmp.renameTo(file)
+    }
+}
+
+/**
+ * Ticks on school tasks made here against a list read from Schoolhelp (round 42). A list can be older than a
+ * tick: read before it was sent, or while it still waits. Then the tick made here counts; otherwise the list
+ * does, with whatever the TV or Schoolhelp itself ticked.
+ */
+internal object TickRules {
+    const val Action = "mark_done"
+
+    data class Sent(val done: Boolean, val at: Long)
+
+    fun waiting(ops: List<PendingOp>): Map<String, Boolean> = ops.filter { it.action == Action }.mapNotNull { op ->
+        val id = (op.args["event_id"] as? kotlinx.serialization.json.JsonPrimitive)?.content ?: return@mapNotNull null
+        id to ((op.args["done"] as? kotlinx.serialization.json.JsonPrimitive)?.content != "false")
+    }.toMap()
+
+    /** [readAt] = when reading the list began. */
+    fun apply(
+        tasks: List<de.mm20.launcher2.schoolbrief.SchoolTask>, waiting: Map<String, Boolean>, sent: Map<String, Sent>, readAt: Long,
+    ) = tasks.map { t ->
+        val done = waiting[t.id] ?: sent[t.id]?.takeIf { it.at >= readAt }?.done ?: t.done
+        if (done == t.done) t else t.copy(done = done)
     }
 }

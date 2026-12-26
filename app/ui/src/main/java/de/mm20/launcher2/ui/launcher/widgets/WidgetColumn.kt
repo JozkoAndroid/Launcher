@@ -50,6 +50,7 @@ fun WidgetColumn(
     editMode: Boolean = false,
     onEditModeChange: (Boolean) -> Unit,
     parentId: String,
+    showEditButton: Boolean = true,
 ) {
 
     val context = LocalContext.current
@@ -175,7 +176,7 @@ fun WidgetColumn(
         }
 
         val editButton by viewModel.editButton.collectAsState()
-        if (editMode || editButton == true) {
+        if (editMode || editButton == true && showEditButton) {
             val title = stringResource(
                 if (editMode) R.string.widget_add_widget
                 else R.string.menu_edit_widgets,

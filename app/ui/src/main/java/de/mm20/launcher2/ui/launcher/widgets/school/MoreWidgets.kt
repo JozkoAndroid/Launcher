@@ -70,53 +70,8 @@ internal fun WeekOverview(f: Feed, today: LocalDate) {
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     val rows = BriefLogic.visibleTasks(f.tasks, today).filter { !it.overdue }
     val days = (0L until 7L).map { today.plusDays(it) }
-    fun off(d: LocalDate) = d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY ||
-        f.daysOff.any { !d.isBefore(LocalDate.parse(it.start)) && !d.isAfter(LocalDate.parse(it.end)) }
-    val context = LocalContext.current
     SchoolCard {
-        // Round 25: the strip opens Schoolhelp's calendar.
-        Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(SchoolTokens.ItemRadius))
-                .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = stringResource(R.string.week_open_calendar)) {
-                    Links.openSchoolhelp(context, "kalender")
-                },
-        ) {
-            for (d in days) {
-                val due = rows.filter { it.due == d }
-                Column(
-                    Modifier.weight(1f).alpha(if (off(d)) 0.4f else 1f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, locale),
-                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    val isToday = d == today
-                    androidx.compose.foundation.layout.Box(
-                        Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(if (isToday) MaterialTheme.colorScheme.onSurface else androidx.compose.ui.graphics.Color.Transparent),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            d.dayOfMonth.toString(),
-                            style = MaterialTheme.typography.bodyLarge.merge(SchoolTokens.Tabular),
-                            color = if (isToday) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                    Spacer(Modifier.height(6.dp))
-                    Row(Modifier.height(6.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
-                        for (r in due.take(3)) {
-                            androidx.compose.foundation.layout.Box(
-                                Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(
-                                    if (r.task.kind == SchoolTask.Test) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            )
-                        }
-                    }
-                }
-            }
-        }
+        WeekStrip(f, today)
         // A holiday that touches the week, in words (the strip only fades it).
         f.daysOff.firstOrNull { o ->
             !LocalDate.parse(o.end).isBefore(today) && !LocalDate.parse(o.start).isAfter(days.last())
@@ -145,6 +100,60 @@ internal fun WeekOverview(f: Feed, today: LocalDate) {
                         Text(r.task.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         val meta = listOfNotNull(r.task.subject.takeIf { it.isNotBlank() }, r.task.time).joinToString(" · ")
                         if (meta.isNotEmpty()) Secondary(meta)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** The next seven days in one row: today in ink, a dot per thing due (the accent for tests). */
+@Composable
+internal fun WeekStrip(f: Feed, today: LocalDate) {
+    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+    val rows = BriefLogic.visibleTasks(f.tasks, today).filter { !it.overdue }
+    val days = (0L until 7L).map { today.plusDays(it) }
+    fun off(d: LocalDate) = d.dayOfWeek == DayOfWeek.SATURDAY || d.dayOfWeek == DayOfWeek.SUNDAY ||
+        f.daysOff.any { !d.isBefore(LocalDate.parse(it.start)) && !d.isAfter(LocalDate.parse(it.end)) }
+    val context = LocalContext.current
+    // Round 25: the strip opens Schoolhelp's calendar.
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(SchoolTokens.ItemRadius))
+            .clickable(role = androidx.compose.ui.semantics.Role.Button, onClickLabel = stringResource(R.string.week_open_calendar)) {
+                Links.openSchoolhelp(context, "kalender")
+            },
+    ) {
+        for (d in days) {
+            val due = rows.filter { it.due == d }
+            Column(
+                Modifier.weight(1f).alpha(if (off(d)) 0.4f else 1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, locale),
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                val isToday = d == today
+                androidx.compose.foundation.layout.Box(
+                    Modifier.size(34.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(if (isToday) MaterialTheme.colorScheme.onSurface else androidx.compose.ui.graphics.Color.Transparent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        d.dayOfMonth.toString(),
+                        style = MaterialTheme.typography.bodyLarge.merge(SchoolTokens.Tabular),
+                        color = if (isToday) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.height(6.dp), horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp)) {
+                    for (r in due.take(3)) {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(
+                                if (r.task.kind == SchoolTask.Test) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        )
                     }
                 }
             }
@@ -221,21 +230,44 @@ internal fun MyDayContent(f: Feed, now: LocalDateTime) {
 }
 
 @Composable
-private fun bringList(lessons: List<Lesson>): String? = listOfNotNull(
+internal fun bringList(lessons: List<Lesson>): String? = listOfNotNull(
     stringResource(R.string.myday_sport).takeIf { needsSportClothes(lessons) },
     stringResource(R.string.myday_art).takeIf { needsArtSupplies(lessons) },
 ).takeIf { it.isNotEmpty() }?.joinToString(", ")
 
+/** What is in the bag for one day, one state for the bag block and "Zavrieť deň"; only the last day is kept. */
+internal object BagStore {
+    data class Bag(val day: String, val packed: Set<String>) {
+        fun on(d: LocalDate) = if (d.toString() == day) packed else emptySet()
+    }
+
+    private val state = kotlinx.coroutines.flow.MutableStateFlow<Bag?>(null)
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("school_bag", Context.MODE_PRIVATE)
+
+    @Suppress("UNCHECKED_CAST")
+    fun state(context: Context): kotlinx.coroutines.flow.StateFlow<Bag> {
+        if (state.value == null) {
+            val day = (prefs(context).all as Map<String, *>?)?.keys?.maxOrNull().orEmpty() // null in the preview renderer
+            state.value = Bag(day, prefs(context).getStringSet(day, null).orEmpty().toSet())
+        }
+        return state as kotlinx.coroutines.flow.StateFlow<Bag>
+    }
+
+    fun save(context: Context, day: LocalDate, packed: Set<String>) {
+        state.value = Bag(day.toString(), packed)
+        prefs(context).edit().clear().putStringSet(day.toString(), packed).apply()
+    }
+}
+
 @Composable
 private fun BagChecklist(day: LocalDate, subjects: List<String>) {
-    val prefs = LocalContext.current.getSharedPreferences("school_bag", Context.MODE_PRIVATE)
-    var packed by remember(day) { mutableStateOf(prefs.getStringSet(day.toString(), emptySet()).orEmpty()) }
+    val context = LocalContext.current
+    val packed = BagStore.state(context).collectAsState().value.on(day)
     for (s in subjects) {
         val on = s in packed
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable {
-                packed = if (on) packed - s else packed + s
-                prefs.edit().clear().putStringSet(day.toString(), packed).apply() // keep only the current day
+                BagStore.save(context, day, if (on) packed - s else packed + s)
             },
             verticalAlignment = Alignment.CenterVertically,
         ) {

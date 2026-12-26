@@ -61,7 +61,6 @@ import de.mm20.launcher2.ui.launcher.widgets.school.day.dayLine
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitStore
 import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeSheet
 import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeSheetHost
-import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeSheets
 import kotlinx.coroutines.flow.StateFlow
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
@@ -108,6 +107,7 @@ fun DayPage(
     var canBlock by androidx.compose.runtime.remember { mutableStateOf(FocusGuard.canBlock(context)) }
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         canBlock = FocusGuard.canBlock(context)
+        brief.wake()
         onPauseOrDispose {}
     }
     val chatVM: SchoolChatVM = viewModel(key = "school-chat")
@@ -115,7 +115,7 @@ fun DayPage(
     val habitList = de.mm20.launcher2.ui.launcher.widgets.school.habits.habits()
     val session by FocusTimer.current(context).collectAsState()
     val startFocus = rememberFocusStarter()
-    val sheets = androidx.compose.runtime.remember { HomeSheets() }
+    val sheets = de.mm20.launcher2.ui.launcher.widgets.school.home.rememberHomeSheets()
     // What was ticked while the page is open stays on the line, so a wrong tap can be taken back.
     var kept by androidx.compose.runtime.remember { mutableStateOf(emptyList<TaskRow>()) }
     var stay by androidx.compose.runtime.remember { mutableStateOf(emptySet<String>()) }
@@ -143,8 +143,8 @@ fun DayPage(
                     is DayItem.Class -> {}
                 }
             },
-            onFocus = startFocus,
-            onOpen = { t -> if (t.kind == SchoolTask.Test) sheets.open = HomeSheet.Test(t.title) else Links.openSchoolhelp(context) },
+            onFocus = { step, text, minutes -> startFocus(step, text, minutes); sheets.open = HomeSheet.Focus(text) },
+            onOpen = { t -> de.mm20.launcher2.ui.launcher.widgets.school.home.openTask(t, sheets, context) },
         ),
         chat = { part, modifier -> ChatDock(modifier, bottomInset = 0.dp, part = part) },
         conversation = { chatConversation(chatVM) },

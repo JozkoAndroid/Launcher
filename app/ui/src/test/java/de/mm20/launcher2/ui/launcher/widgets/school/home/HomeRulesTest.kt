@@ -144,4 +144,18 @@ class HomeRulesTest {
         assertEquals("5", back["at"]!!.jsonPrimitive.content)
         assertNull(TvSnapshot.values(listOf(ContextCard.Instagram(47)), day))
     }
+
+    @Test
+    fun healthForTheTv_onlyWhatWasMeasured() {
+        val night = TvHealth.Night(day.minusDays(1).atTime(23, 10), day.atTime(6, 40))
+        val nap = TvHealth.Night(day.atTime(15, 0), day.atTime(15, 30))
+        val run = TvHealth.Workout("run", day.minusDays(2).atTime(17, 5), 31, 5200, 152)
+        val gym = TvHealth.Workout("strength", day.minusDays(1).atTime(18, 0), 45, 0, null)
+        assertEquals(
+            """{"sleep":{"day":"$day","min":450,"from":"23:10","to":"06:40"},"workouts":[{"type":"strength","start":"${day.minusDays(1)}T18:00","min":45},{"type":"run","start":"${day.minusDays(2)}T17:05","min":31,"m":5200,"bpm":152}]}""",
+            TvHealth.json(listOf(nap, night), listOf(run, gym), day).toString(),
+        )
+        // Yesterday's night is not today's sleep, and nothing measured says nothing.
+        assertNull(TvHealth.json(listOf(TvHealth.Night(day.minusDays(2).atTime(23, 0), day.minusDays(1).atTime(7, 0))), emptyList(), day))
+    }
 }

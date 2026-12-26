@@ -76,7 +76,9 @@ class HabitsTabletScreenshotTest {
     fun expanded_tablet() = paparazzi.snapshot {
         Frame(true, sample) {
             Box(Modifier.fillMaxSize().padding(horizontal = 120.dp, vertical = 12.dp).background(MaterialTheme.colorScheme.surfaceContainer)) {
-                ExpandedContent(onClose = {}, onEdit = {}, onAdd = {}, calm = true)
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                    ExpandedContent(onClose = {}, onEdit = {}, onAdd = {}, calm = true)
+                }
             }
         }
     }

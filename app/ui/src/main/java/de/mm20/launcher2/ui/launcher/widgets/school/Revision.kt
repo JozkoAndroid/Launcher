@@ -44,7 +44,7 @@ internal const val RevisionMinutes = 20
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun RevisionSheet(title: String, onDismiss: () -> Unit) {
+internal fun RevisionSheet(title: String, onStudy: ((String, Int) -> Unit)? = null, onDismiss: () -> Unit) {
     val vm: SchoolBriefVM = viewModel(key = "school-brief")
     val chat: SchoolChatVM = viewModel(key = "school-chat")
     val feed by vm.feed.collectAsState(null)
@@ -103,7 +103,7 @@ internal fun RevisionSheet(title: String, onDismiss: () -> Unit) {
             Spacer(Modifier.height(28.dp))
             val focusText = stringResource(R.string.revision_focus_text, test.subject.ifBlank { test.title })
             Button(
-                onClick = { start(null, focusText, RevisionMinutes); onDismiss() },
+                onClick = { if (onStudy != null) onStudy(focusText, RevisionMinutes) else { start(null, focusText, RevisionMinutes); onDismiss() } },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
             ) { Text(stringResource(R.string.revision_start, RevisionMinutes)) }
             val label = stringResource(R.string.quick_practise, test.subject.ifBlank { test.title })

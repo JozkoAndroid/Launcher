@@ -106,6 +106,8 @@ import de.mm20.launcher2.ui.component.SearchBarLevel
 import de.mm20.launcher2.ui.ktx.toPixels
 import de.mm20.launcher2.ui.launcher.SharedLauncherActivity
 import de.mm20.launcher2.ui.launcher.helper.WallpaperBlur
+import de.mm20.launcher2.ui.launcher.widgets.school.pages.PageVeil
+import de.mm20.launcher2.ui.launcher.widgets.school.pages.underPages
 import de.mm20.launcher2.ui.launcher.helper.blurStep
 import de.mm20.launcher2.ui.launcher.scaffold.animation.Offset3D
 import de.mm20.launcher2.ui.launcher.scaffold.animation.PushScaffoldAnimationController
@@ -1185,6 +1187,7 @@ internal fun LauncherScaffold(
     val lifecycleOwner = LocalLifecycleOwner.current
     val activity = LocalActivity.current as AppCompatActivity
     val view = LocalView.current
+    val hasPages = activity is de.mm20.launcher2.ui.launcher.LauncherActivity
 
     val wallpaperManager = remember(activity) { WallpaperManager.getInstance(activity) }
 
@@ -1205,7 +1208,9 @@ internal fun LauncherScaffold(
     val hazeState = rememberHazeState()
 
     BoxWithConstraints(
-        modifier = modifier,
+        // Fork (round 42): fades out under a full page, which then stands on the wallpaper. Not in the assistant's
+        // window, which is another activity over the launcher.
+        modifier = if (hasPages) modifier.underPages() else modifier,
     ) {
         val width = this.maxWidth
         val height = this.maxHeight
@@ -1367,6 +1372,7 @@ internal fun LauncherScaffold(
             val receiver = object : android.content.BroadcastReceiver() {
                 override fun onReceive(c: android.content.Context?, i: android.content.Intent?) {
                     state.healStuckState()
+                    PageVeil.sleep.tryEmit(Unit)
                     if (state.isEditing) return
                     scope.launch {
                         state.reset()
@@ -1405,7 +1411,7 @@ internal fun LauncherScaffold(
 
         if (config.wallpaperBlurRadius > 0.dp) {
             val maxRadius = config.wallpaperBlurRadius.toPixels()
-            WallpaperBlur { blurStep(maxRadius, state.currentProgress) }
+            WallpaperBlur { blurStep(maxRadius, if (hasPages) maxOf(state.currentProgress, PageVeil.value) else state.currentProgress) }
         }
 
         val awayFromHome by remember(state) { derivedStateOf { state.currentProgress > 0f } }

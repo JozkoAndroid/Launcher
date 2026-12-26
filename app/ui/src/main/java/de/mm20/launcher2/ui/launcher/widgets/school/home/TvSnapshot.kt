@@ -28,7 +28,7 @@ import java.util.Base64
 
 /**
  * What only the phone knows, for the student's TV app (round 40): steps, mobile data and the school lunch,
- * nothing else. One private note in the Fach "Návyky", "TV dáta", holding one token
+ * and with a second switch (round 42) sleep and workouts ([TvHealth]). One private note in the Fach "Návyky", "TV dáta", holding one token
  * `TV-DATA-V1:<base64 JSON>:END`. Written while home is on screen, at most every 30 minutes and only when a
  * value changed. Off unless switched on; meant for one device, the phone (the tablet has no mobile data).
  * Uses the launcher's existing Schoolhelp client like [HabitSync]; the connection code is untouched.
@@ -52,6 +52,21 @@ object TvSnapshot {
     fun setEnabled(context: Context, value: Boolean) {
         prefs(context).edit().putBoolean("on", value).remove("hash").apply()
         on.value = value
+        lastTry = 0L
+    }
+
+    private val health = MutableStateFlow<Boolean?>(null)
+
+    @Synchronized
+    fun healthEnabled(context: Context): StateFlow<Boolean?> {
+        if (health.value == null) health.value = prefs(context).getBoolean("health", false)
+        return health
+    }
+
+    /** The next write follows soon, so what was switched off also leaves the note. */
+    fun setHealth(context: Context, value: Boolean) {
+        prefs(context).edit().putBoolean("health", value).remove("hash").remove("written").apply()
+        health.value = value
         lastTry = 0L
     }
 
@@ -85,12 +100,16 @@ object TvSnapshot {
         val now = System.currentTimeMillis()
         val p = prefs(app)
         if (now - p.getLong("written", 0L) < EveryMs || now - lastTry < 60_000L) return
-        val v = values(cards, LocalDate.now()) ?: return
-        val hash = v.toString().hashCode()
-        if (p.getInt("hash", 0) == hash) return
+        val today = LocalDate.now()
+        val fromCards = values(cards, today)
         lastTry = now
         scope.launch {
             mutex.withLock {
+                val more = if (healthEnabled(app).value == true) runCatching { TvHealth.read(app, today) }.getOrNull() else null
+                if (fromCards == null && more == null) return@withLock
+                val v = JsonObject((fromCards ?: buildJsonObject { put("v", 1); put("day", today.toString()) }) + more.orEmpty())
+                val hash = v.toString().hashCode()
+                if (p.getInt("hash", 0) == hash) return@withLock
                 runCatching { write(v, now) }
                     .onSuccess { p.edit().putLong("written", now).putInt("hash", hash).apply() }
                     // Offline or logged out: the next change tries again.
@@ -112,7 +131,7 @@ object TvSnapshot {
         })["version"] as? JsonPrimitive)?.contentOrNull
         brief.schoolhelpAction("write_note", buildJsonObject {
             put("folder", folder); put("name", Note)
-            put("html", "<p>Kroky, mobilné dáta a obed z telefónu pre aplikáciu v televízore. Zapisuje spúšťač, nemeň tento zápis.</p><p>" + token(values, at) + "</p>")
+            put("html", "<p>Kroky, mobilné dáta, obed a prípadne spánok a tréningy z telefónu pre aplikáciu v televízore. Zapisuje spúšťač, nemeň tento zápis.</p><p>" + token(values, at) + "</p>")
             version?.let { put("base_version", it) }
         })
         if (!exists) runCatching {

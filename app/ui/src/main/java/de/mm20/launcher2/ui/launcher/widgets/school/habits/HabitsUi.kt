@@ -108,6 +108,12 @@ import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.launcher.widgets.school.CardHeader
 import de.mm20.launcher2.ui.launcher.widgets.school.SchoolCard
 import de.mm20.launcher2.ui.launcher.widgets.school.SchoolFonts
+import de.mm20.launcher2.ui.launcher.widgets.school.pages.FullPage
+import de.mm20.launcher2.ui.launcher.widgets.school.pages.PageWidth
+import de.mm20.launcher2.ui.launcher.widgets.school.pages.QuietInk
+import de.mm20.launcher2.ui.launcher.widgets.school.pages.RoundButton
+import de.mm20.launcher2.ui.launcher.widgets.school.pages.WideInk
+import androidx.compose.foundation.layout.offset
 import de.mm20.launcher2.ui.launcher.widgets.school.SchoolTokens
 import de.mm20.launcher2.ui.launcher.widgets.school.Secondary
 import de.mm20.launcher2.ui.launcher.widgets.school.pillSurface
@@ -461,188 +467,132 @@ private fun AddPill(label: String = stringResource(R.string.habits_add), onClick
     }
 }
 
-// ------------------------------------------------------------------------------------- expanded view
-
-/** The card's outline while it grows from the tile ([from], in the card's coordinates) to its full size. */
-private class RevealShape(private val from: Rect?, private val progress: () -> Float, private val radius: Dp) : Shape {
-    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val p = progress().coerceIn(0f, 1f)
-        val full = Rect(Offset.Zero, size)
-        val start = from ?: Rect(Offset(size.width * 0.08f, size.height * 0.2f), Size(size.width * 0.84f, size.height * 0.3f))
-        val r = Rect(
-            androidx.compose.ui.util.lerp(start.left, full.left, p), androidx.compose.ui.util.lerp(start.top, full.top, p),
-            androidx.compose.ui.util.lerp(start.right, full.right, p), androidx.compose.ui.util.lerp(start.bottom, full.bottom, p),
-        )
-        val rad = with(density) { radius.toPx() }
-        return Outline.Rounded(RoundRect(r, CornerRadius(rad)))
-    }
-}
-
 /**
- * The full view (user: "a nice interface that expands when I click on it, floating things"). It grows out
- * of the tile (a container transform, the content fading in as it settles) and shrinks back into it.
- * A dialog window: back or a tap outside closes it, and it never holds the home screen's gestures.
+ * The full view (user: "a nice interface that expands when I click on it, floating things"). It grows out of
+ * the tile and stands on the wallpaper like the other full pages (round 42); back or home closes it.
  */
 @Composable
 private fun HabitsExpanded(origin: Rect?, onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd: () -> Unit) {
-    val progress = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
     val calm = reducedMotion()
-    fun close() {
-        scope.launch {
-            // Always closes, also when the animation is interrupted: an invisible window left open would
-            // catch every touch (the kind of freeze round 37 fixed in the scaffold).
-            try {
-                progress.animateTo(0f, if (calm) tween(0) else tween(220, easing = SchoolTokens.EnterEasing))
-            } finally {
-                onClose()
-            }
-        }
-    }
-    LaunchedEffect(Unit) { progress.animateTo(1f, if (calm) tween(0) else spring(dampingRatio = 0.86f, stiffness = 320f)) }
-
-    Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        val view = LocalView.current
-        SideEffect {
-            (view.parent as? DialogWindowProvider)?.window?.let { w ->
-                w.setDimAmount(0f)
-                w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(w, false)
-            }
-        }
-        val density = LocalDensity.current
-        val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-        val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        BoxWithConstraints(Modifier.fillMaxSize()) {
-            // Scrim: the home screen dims as the card grows; a tap on it closes.
-            Box(
-                Modifier.fillMaxSize()
-                    .graphicsLayer { alpha = progress.value.coerceIn(0f, 1f) }
-                    .background(Color.Black.copy(alpha = 0.42f))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = ::close)
-            )
-            // Round 38: wider on a tablet, where the habits sit in two columns.
-            val cardWidth = minOf(maxWidth - 24.dp, if (maxWidth >= 840.dp) 1040.dp else 640.dp)
-            val cardLeft = (maxWidth - cardWidth) / 2
-            val cardTop = top + 12.dp
-            val cardHeight = maxHeight - cardTop - bottom - 12.dp
-            val from = origin?.let {
-                with(density) { Rect(it.left - cardLeft.toPx(), it.top - cardTop.toPx(), it.right - cardLeft.toPx(), it.bottom - cardTop.toPx()) }
-            }
-            val shape = remember(from) { RevealShape(from, { progress.value }, 32.dp) }
-            Box(
-                Modifier
-                    .padding(start = cardLeft, top = cardTop)
-                    .size(cardWidth, cardHeight)
-                    .graphicsLayer { clip = true; this.shape = shape }
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
-            ) {
-                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-                    Box(
-                        Modifier.fillMaxSize().graphicsLayer {
-                            val p = ((progress.value - 0.35f) / 0.65f).coerceIn(0f, 1f)
-                            alpha = p
-                            translationY = (1f - p) * 28.dp.toPx()
-                        }
-                    ) {
-                        ExpandedContent(onClose = ::close, onEdit = onEdit, onAdd = onAdd, calm = calm)
-                    }
-                }
-            }
-        }
-    }
+    FullPage(onClose, origin) { close -> ExpandedContent(onClose = close, onEdit = onEdit, onAdd = onAdd, calm = calm) }
 }
 
+/**
+ * Round 42: one habit at a time. The tiles on top say how each one goes (its streak) and choose which month is
+ * open below; the button at the bottom ticks that one for today.
+ */
 @Composable
-internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd: () -> Unit, calm: Boolean) = BoxWithConstraints {
-    val wide = maxWidth >= 720.dp
-    ExpandedList(onClose, onEdit, onAdd, calm, wide)
-}
-
-@Composable
-private fun ExpandedList(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd: () -> Unit, calm: Boolean, wide: Boolean) {
+internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd: () -> Unit, calm: Boolean, chosen: String? = null) {
     val list = habits()
     val today = rememberToday()
     val todays = HabitRules.forDay(list, today)
     val done = todays.count { today in it.done }
     val synced by HabitSync.lastSynced.collectAsState()
     val problem by HabitSync.lastProblem.collectAsState()
-    Box(Modifier.fillMaxSize()) {
+    var selected by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(chosen) }
+    // Opens on the habit that is still to do today.
+    val habit = list.find { it.id == selected } ?: HabitRules.weakest(list, today) ?: list.firstOrNull()
+    // Ticking changes which one is the weakest: the month that is open stays.
+    LaunchedEffect(habit?.id) { selected = habit?.id }
+    val haptic = LocalHapticFeedback.current
+    val confetti = remember { Animatable(1f) }
+    var before by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(done, todays.size) {
+        val was = before
+        before = done
+        if (was != null && was < done && done == todays.size && !calm) {
+            confetti.snapTo(0f)
+            confetti.animateTo(1f, tween(1600, easing = LinearEasing))
+        }
+    }
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         // The floating dots: every done day of the year, drifting slowly behind the header.
-        FloatingDots(list, today, calm, Modifier.fillMaxWidth().height(220.dp))
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 32.dp)) {
-            item(key = "head") {
-                Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f).padding(top = 12.dp)) {
-                        Text(stringResource(R.string.habits_title), style = SchoolFonts.serifDisplay(40))
-                        val (d, n) = HabitRules.yearDay(today)
-                        Secondary(stringResource(R.string.habits_year_day, today.year, d, n))
+        FloatingDots(list, today, calm, Modifier.fillMaxWidth().height(top + 220.dp))
+        Column(Modifier.widthIn(max = PageWidth + 48.dp).fillMaxSize()) {
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = top + 20.dp, bottom = 24.dp)) {
+                item(key = "head") {
+                    Row {
+                        Column(Modifier.weight(1f).padding(top = 8.dp)) {
+                            Text(stringResource(R.string.habits_title), style = SchoolFonts.serifDisplay(44))
+                            val (d, n) = HabitRules.yearDay(today)
+                            Secondary(
+                                stringResource(R.string.habits_year_day, today.year, d, n) +
+                                    if (todays.isEmpty()) "" else " · " + stringResource(R.string.habits_today_of, done, todays.size),
+                            )
+                        }
+                        if (list.isNotEmpty()) RoundButton(R.drawable.add_24px, stringResource(R.string.habits_add), onClick = onAdd)
+                        RoundButton(R.drawable.close_24px, stringResource(R.string.close), Modifier.offset(x = 12.dp), onClose)
                     }
-                    IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
-                        Icon(painterResource(R.drawable.close_24px), stringResource(R.string.close))
-                    }
-                }
-                Spacer(Modifier.height(14.dp))
-                YearLine(today)
-            }
-            if (list.isEmpty()) {
-                item(key = "empty") { EmptyHabits(onAdd) }
-            } else {
-                item(key = "today") {
-                    Spacer(Modifier.height(28.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text("$done", style = SchoolFonts.display(64).merge(SchoolTokens.Tabular))
-                        Text(
-                            " / ${todays.size}", style = SchoolFonts.display(28).merge(SchoolTokens.Tabular),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(bottom = 8.dp),
-                        )
-                        Spacer(Modifier.width(14.dp))
-                        Text(
-                            when {
-                                todays.isEmpty() -> stringResource(R.string.habits_rest_day)
-                                done == todays.size -> stringResource(R.string.habits_all_done)
-                                else -> stringResource(R.string.habits_done_today)
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (todays.isNotEmpty() && done == todays.size) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 14.dp),
-                        )
-                    }
-                    if (todays.isNotEmpty()) {
-                        Spacer(Modifier.height(8.dp))
-                        SegmentBar(done, todays.size, 6.dp)
-                    }
-                    Spacer(Modifier.height(12.dp))
-                }
-                // Tablet (round 38): two habits side by side.
-                val pairs = if (wide) list.chunked(2) else list.map { listOf(it) }
-                items(pairs, key = { row -> row.joinToString("+") { it.id } }) { row ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(40.dp)) {
-                        for (h in row) Box(Modifier.weight(1f)) { HabitSection(h, today, onEdit = { onEdit(h) }) }
-                        if (row.size == 1 && wide) Spacer(Modifier.weight(1f))
-                    }
-                }
-                item(key = "add") {
+                    Spacer(Modifier.height(14.dp))
+                    YearLine(today)
                     Spacer(Modifier.height(20.dp))
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { AddPill(onClick = onAdd) }
+                }
+                if (habit == null) item(key = "empty") { EmptyHabits(onAdd) }
+                else {
+                    item(key = "tiles") { ChoiceTiles(list, habit.id, today) { selected = it } }
+                    item(key = "month") { HabitSection(habit, today, onEdit = { onEdit(habit) }) }
+                    item(key = "remind") {
+                        Spacer(Modifier.height(24.dp))
+                        ReminderRow()
+                    }
+                }
+                item(key = "sync") {
+                    Spacer(Modifier.height(20.dp))
+                    val text = when {
+                        problem != null -> stringResource(R.string.habits_sync_waiting)
+                        synced > 0 -> stringResource(
+                            R.string.habits_sync_done,
+                            java.time.Instant.ofEpochMilli(synced).atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString().take(5),
+                        )
+                        else -> stringResource(R.string.habits_sync_info)
+                    }
+                    Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
             }
-            if (list.isNotEmpty()) item(key = "remind") {
-                Spacer(Modifier.height(24.dp))
-                ReminderRow()
-            }
-            item(key = "sync") {
-                Spacer(Modifier.height(20.dp))
-                val text = when {
-                    problem != null -> stringResource(R.string.habits_sync_waiting)
-                    synced > 0 -> stringResource(
-                        R.string.habits_sync_done,
-                        java.time.Instant.ofEpochMilli(synced).atZone(java.time.ZoneId.systemDefault()).toLocalTime().toString().take(5),
-                    )
-                    else -> stringResource(R.string.habits_sync_info)
+            if (habit != null) Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = nav + 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val isDone = today in habit.done
+                val tick = {
+                    haptic.performHapticFeedback(if (isDone) HapticFeedbackType.ToggleOff else HapticFeedbackType.ToggleOn)
+                    HabitStore.toggle(habit.id, today)
                 }
-                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                // Done: the button steps back, a tap on it takes the tick away again.
+                if (isDone) QuietInk(stringResource(R.string.habits_done_today_undo), Modifier.heightIn(min = 60.dp), tick)
+                else WideInk(stringResource(R.string.habits_do_today), onClick = tick)
             }
+        }
+        Confetti({ confetti.value }, Modifier.matchParentSize())
+    }
+}
+
+/** One tile per habit: its name, its streak large, a check when today is done. The chosen one is filled. */
+@Composable
+private fun ChoiceTiles(list: List<Habit>, selected: String, today: LocalDate, onSelect: (String) -> Unit) {
+    @Composable
+    fun Tile(h: Habit, modifier: Modifier) {
+        val on = h.id == selected
+        val ink = MaterialTheme.colorScheme.onSurface
+        val text = if (on) MaterialTheme.colorScheme.surface.copy(alpha = 1f) else ink
+        Column(
+            modifier.height(112.dp).clip(RoundedCornerShape(26.dp)).background(if (on) ink else ink.copy(alpha = 0.10f))
+                .clickable(role = Role.Tab) { onSelect(h.id) }.padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
+            Text(h.name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.weight(1f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${HabitRules.streak(h, today)}", style = SchoolFonts.display(38).merge(SchoolTokens.Tabular), color = text, maxLines = 1, modifier = Modifier.weight(1f))
+                if (today in h.done) Icon(painterResource(R.drawable.check_24px), stringResource(R.string.habits_done_state), tint = text, modifier = Modifier.size(22.dp))
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val fits = if (maxWidth >= 560.dp) 5 else 3
+        if (list.size <= fits) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { for (h in list) Tile(h, Modifier.weight(1f)) }
+        else {
+            // Starts so that the chosen one is in view.
+            val state = androidx.compose.foundation.lazy.rememberLazyListState((list.indexOfFirst { it.id == selected } - 1).coerceAtLeast(0))
+            androidx.compose.foundation.lazy.LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(10.dp)) { items(list, key = { it.id }) { Tile(it, Modifier.width(112.dp)) } }
         }
     }
 }
@@ -670,7 +620,7 @@ private fun ReminderRow() {
                 .padding(vertical = 6.dp),
         ) {
             Text(stringResource(R.string.habits_reminder), style = MaterialTheme.typography.bodyLarge)
-            Secondary(stringResource(R.string.habits_reminder_at, time))
+            Text(stringResource(R.string.habits_reminder_at, time), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         androidx.compose.material3.Switch(
             checked = on,
@@ -745,33 +695,22 @@ private fun EmptyHabits(onAdd: () -> Unit) {
  */
 @Composable
 private fun HabitSection(h: Habit, today: LocalDate, onEdit: () -> Unit) {
-    val streak = HabitRules.streak(h, today)
     val locale = LocalConfiguration.current.locales[0]
-    Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
-        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)))
-        Spacer(Modifier.height(20.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            HabitKey(h, today, 52.dp)
-            Spacer(Modifier.width(16.dp))
-            Column(
-                Modifier.weight(1f).clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onEdit).padding(vertical = 4.dp),
-            ) {
-                Text(h.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Secondary(listOfNotNull(HabitRules.daysLabel(h.days), h.goal.takeIf { it.isNotBlank() }).joinToString(" · "))
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text("$streak", style = SchoolFonts.display(34).merge(SchoolTokens.Tabular), color = if (streak > 0) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(pluralStringResource(R.plurals.habits_streak_days, streak), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClickLabel = stringResource(R.string.habits_edit), onClick = onEdit),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Secondary(listOfNotNull(HabitRules.daysLabel(h.days), h.goal.takeIf { it.isNotBlank() }).joinToString(" · "), Modifier.weight(1f))
+            Icon(painterResource(R.drawable.edit_20px), stringResource(R.string.habits_edit), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(10.dp))
         val ym = java.time.YearMonth.from(today)
         val (md, mp) = HabitRules.month(h, today)
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
                 ym.month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale).replaceFirstChar { it.titlecase(locale) },
-                style = SchoolFonts.serifDisplay(22), modifier = Modifier.weight(1f),
+                style = SchoolFonts.serifDisplay(26), modifier = Modifier.weight(1f),
             )
             Text(stringResource(R.string.habits_month_of, md, mp), style = MaterialTheme.typography.labelLarge.merge(SchoolTokens.Tabular), color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

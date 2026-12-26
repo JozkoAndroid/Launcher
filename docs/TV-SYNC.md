@@ -1,0 +1,48 @@
+# Phone and TV: what is shared, and how
+
+For the session that builds the TV app (`JozkoAndroid/moj-den-tv`). The TV and the phone never talk to each other.
+**Schoolhelp is the one place both read and write**, so a tick made on one shows on the other. State of the launcher: round 42.
+
+## Ticks (both ways, the important part)
+
+| What | Read | Write | The phone shows a TV tick |
+|---|---|---|---|
+| School tasks, tests, projects | `list_events` (`start` = today - 30, `end` = today + 15, then `offset` = `next_offset`; no `limit`) | `mark_done` `{event_id: <id>, done: true/false}` | on return to home (list older than 30 s), else within 3 min |
+| Plan steps | `today.read` | `today.set_step` `{i, done, day: "YYYY-MM-DD"}` | on Môj deň, within 3 min |
+| Own tasks | `today.read` | `today.update_todo` `{todo_id, done}`, new: `today.add_todo` `{text}` | the same |
+| Habits | note `Návyky dáta` in the Fach `Návyky` | the same note, merged | on return to home, at most once a minute |
+
+Rules for the TV:
+1. Use the item's own `id` from `list_events`. Never match by title. `done` is the only truth; the TV keeps no list of its own ticks.
+2. Tick on screen at once, then send. If sending fails, keep the tick in a small saved queue (last one per task wins) and send it before
+   the next read. After a read, a tick that still waits, or was sent after the read began, wins over the list; otherwise the list wins.
+   Tested reference: `TickRules` and `PendingQueue` in `data/schoolbrief/.../live/PendingQueue.kt`, tests in `PendingPolicyTest`.
+3. Undo is the same call with `done: false`.
+4. Read again when the app comes back to the front and every 3 minutes while it is visible.
+5. Habits: read, merge, write with `base_version` (`HabitSyncData.kt`). A note that cannot be read stops the sync; never write over it.
+6. A finished focus session on a task ticks the task the same way. The running countdown itself is not shared.
+
+## Phone to TV (the TV only reads)
+
+Note `TV dáta` in the Fach `Návyky`: `TV-DATA-V1:<base64 JSON>:END`, at most every 30 minutes, only while home is visible. Missing = unknown.
+Show the age (`at`) when it is old, and nothing instead of a guess.
+
+```json
+{"v": 1, "at": 1794300000000, "day": "2026-11-10",
+ "steps": {"n": 6240, "goal": 8000}, "data": {"used": 2900000000, "plan": 3500000000, "renews": "2026-12-01"},
+ "lunch": {"text": "Menu Z2", "day": "2026-11-10"},
+ "sleep": {"day": "2026-11-10", "min": 450, "from": "23:10", "to": "06:40"},
+ "workouts": [{"type": "run", "start": "2026-11-08T17:05", "min": 31, "m": 5200, "bpm": 152}]}
+```
+
+(Invented values.) `sleep` and `workouts` (last 7 days, newest first, at most 10) come only with the switch "Zdravie pre televízor"; `m` and
+`bpm` (average) may be missing. Types: run, walk, hike, bike, strength, swim, other.
+
+## Not shared, on purpose
+
+- The Abitur link: a secret, set once per device. The bag, closed warnings, documents and the focus log stay on the phone.
+- Logins: each device signs in to Schoolhelp by itself. Never copy a token from one to the other.
+
+## Still missing for any of this to work
+
+The TV shows sample data. It needs the Schoolhelp sign-in first (its handoff, "Open" 2).

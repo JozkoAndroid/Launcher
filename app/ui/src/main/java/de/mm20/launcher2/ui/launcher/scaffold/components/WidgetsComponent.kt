@@ -37,6 +37,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -105,6 +106,10 @@ internal class WidgetsComponent(
         var editMode by rememberSaveable { mutableStateOf(false) }
 
         val scope = rememberCoroutineScope()
+        // Round 42: with the new home this page is "Moje": a title, the week, then the user's own widgets.
+        val context = androidx.compose.ui.platform.LocalContext.current
+        val isMine by remember { de.mm20.launcher2.ui.launcher.widgets.school.home.HomeStore.isNew(context) }.collectAsState()
+        val titled = isMine == true
         val topPadding by animateDpAsState(if (editMode) 64.dp else 0.dp)
 
         val scrollConnection = remember(state) {
@@ -177,7 +182,10 @@ internal class WidgetsComponent(
                     .padding(bottom = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                if (titled && !editMode) de.mm20.launcher2.ui.launcher.widgets.school.pages.MineHeader(target.id.toString()) { editMode = true }
                 WidgetColumn(
+                    // The title carries the way into edit mode.
+                    showEditButton = !titled,
                     modifier = Modifier.widthIn(max = 900.dp).fillMaxHeight(),
                     editMode = editMode,
                     onEditModeChange = {

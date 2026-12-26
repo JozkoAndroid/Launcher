@@ -11,6 +11,11 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- Fork, steps card: read-only step count from Health Connect (Samsung Health sync). -->
     <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <!-- Fork (round 42), only asked for when "Zdravie pre televízor" is switched on: sleep and workouts, read-only. -->
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.health.READ_EXERCISE" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
     </queries>

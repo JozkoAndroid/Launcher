@@ -341,8 +341,7 @@ the rest findable without hunting. Judge every addition by that.
   a second writer would overwrite it. The TV app is `JozkoAndroid/moj-den-tv` (Tizen web app).
 - Not on a device yet: everything here. Watch: long press on a folder, the handle's animation, text on the real wallpaper,
   the note in Schoolhelp.
-- Next, in the agreed order (Môj deň done in round 41): Moje + apps, habits + focus, Čo teraz + Zavrieť deň, Abi-Stand (link pasted once,
-  `SecretStore`), JezoDrive (needs its redirect setting), tablet and Fold.
+- The rest of the agreed order is built: Môj deň in round 41, everything else in round 42.
 
 ## Round 41: Môj deň as one line (built)
 
@@ -459,3 +458,35 @@ Unverified: whether Samsung shows the countdown as a Live Update (Now Bar); the 
 "Continue the school launcher in this repo (branch `brief-widgets`). Read `docs/HANDOFF.md` and
 `CLAUDE.md` first. Set up the SDK and Maven mirror as in section 3, build `:app:app:assembleDefaultFork`,
 run the tests, then ask me for the device results of section 7 before changing gesture code."
+
+## Round 42: the rest of the redesign (built)
+
+- **Full pages** (`widgets/school/pages/FullPage.kt`): a transparent dialog window over the wallpaper. The launcher
+  under it fades out (`Modifier.underPages()` on the scaffold root) and the wallpaper blurs, both from `PageVeil`. A page
+  gives its veil back when it leaves the composition, so the launcher cannot stay hidden. Back, X and the home button close
+  it. New page = `HomeSheet.Page` entry + its composable with `PageFrame` (small line, serif title, X, one `WideInk`).
+- **Sústredenie** (`FocusPage`): countdown, one dot per minute, 15/20/30. Opens from functions, from every "Začať" and
+  from the pill above the dock. The focus mode inside Môj deň stays. `FocusLog` keeps the last 80 sessions on the phone.
+- **Čo teraz** (`NowPage`, `NowRules`): 10/25/45 minutes, one suggestion with its real reason, "Radšej niečo iné" for the
+  next. Overdue, test within 3 days, plan step, habit, later test, other work; at 10 minutes the habit comes first.
+- **Zavrieť deň** (`ClosePage`, `CloseRules`): habits, work due tomorrow, bag (same prefs `school_bag` as the bag widget),
+  the phone's next alarm, tomorrow's first lesson. Until 4:00 it still closes the day before. The evening moment on home opens it.
+- **Abitur** (`AbiPage`, `LiveAbiRepository`, `AbiRules`): forecast from Abi-Stand, at most once an hour, old numbers stay
+  when offline, slider over the total points (the link has no points per subject). **The link is a secret**: pasted once per
+  device on the page or in Settings > Škola, kept in `SecretStore`, never shown again, never in this repo.
+- **Dokumenty** (`MeetingPage`, `DocStore`): links per appointment with a read tick, stored on the phone. The real JezoDrive
+  list is **blocked**: its server must first allow this app's login redirect (`JD_REDIRECT_HOSTS=jozkoandroid.github.io`).
+- **Návyky**: tiles with streaks choose the one month below; one button ticks today. **Moje**: title, "Upraviť", the week
+  (unless the user has the week widget there), then the user's own widgets. **Functions**: two rows and "Viac" on phones.
+- **Shared with the TV** (user: a tick on the phone must show on the TV and the other way round): everything goes through
+  Schoolhelp; contract in `docs/TV-SYNC.md`. Ticks on school tasks are now queued offline (before, they were lost), and the tasks alone are
+  read again on return to home and every 3 minutes (`refreshTasks`), quietly. `TickRules` decides between a tick and an older list. Login
+  and connection code untouched. Checked live, reading only: `list_events` gives `id` and `done`, `today.set_step` takes `day`.
+- **Zdravie pre televízor** (`TvHealth`, off by default): last night and the workouts of 7 days from Health Connect, into the same note.
+- **Review fixes** (two independent reviews of rounds 40 to 42): a running focus session is never replaced by a tap; the page that is open
+  survives folding (`rememberHomeSheets`), closes with home and when the screen goes off (not Sústredenie and Dokumenty); the clock wakes with
+  the screen; old values are not sent as today's; switching the home from edit mode cannot leave the gestures locked; closed warnings stay
+  closed; the assistant's window leaves out functions that need a page.
+- Pictures for cover, Fold and tablet: `PagesScreenshotTest`. Rules: `PagesRulesTest`, `AbiRulesTest`.
+- Not on a device yet: rounds 40 to 42. Watch: fade between launcher and page, home button closing a page, keyboard on the
+  Abitur and Dokumenty fields, a session ending while its page is open, the next alarm on Samsung's clock.

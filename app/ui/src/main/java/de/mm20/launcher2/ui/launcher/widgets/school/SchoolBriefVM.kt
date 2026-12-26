@@ -7,7 +7,7 @@ import androidx.lifecycle.ViewModel
 import de.mm20.launcher2.schoolbrief.BriefRepository
 import de.mm20.launcher2.schoolbrief.BriefStatus
 import de.mm20.launcher2.schoolbrief.Feed
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flow
@@ -39,9 +39,14 @@ class SchoolBriefVM : ViewModel(), KoinComponent {
             repository.refreshIfDue()
             val t = LocalDateTime.now()
             emit(t)
-            delay(60_000L - (t.second * 1000L + t.nano / 1_000_000L))
+            // The delay stands still while the phone sleeps, so coming back wakes it.
+            kotlinx.coroutines.withTimeoutOrNull(60_000L - (t.second * 1000L + t.nano / 1_000_000L)) { wakes.first() }
         }
     }
+
+    private val wakes = kotlinx.coroutines.flow.MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    /** Back on screen: the clock is read again at once. */
+    fun wake() { wakes.tryEmit(Unit); repository.refreshTasks() }
 
     fun login(context: Context) = repository.login { url ->
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

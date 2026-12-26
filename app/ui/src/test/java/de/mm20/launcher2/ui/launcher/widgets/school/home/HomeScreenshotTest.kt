@@ -58,6 +58,7 @@ class HomeScreenshotTest {
                         ContextItem("lunch", "", value = "Menu Z2", label = "Obed"), ContextItem("nameday", "", value = "Bohumír", label = "Meniny"),
                         ContextItem("steps", "", value = "3 120", short = "Kroky"), ContextItem("instagram", "", value = "12 min", short = "Instagram"),
                     ),
+                    onAll = {},
                 ) {}
             }
         }

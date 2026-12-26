@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,6 +38,7 @@ import de.mm20.launcher2.ui.settings.SettingsActivity
 internal fun HomeMenu(onDismiss: () -> Unit) {
     val context = LocalContext.current
     fun start(i: Intent) { runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; onDismiss() }
+    androidx.compose.runtime.LaunchedEffect(Unit) { de.mm20.launcher2.ui.launcher.widgets.school.pages.PageVeil.home.collect { onDismiss() } }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             MenuRow(R.drawable.wallpaper_24px, stringResource(R.string.wallpaper)) { start(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), null)) }
@@ -64,6 +66,21 @@ fun HomeSettings() {
     Text(stringResource(R.string.home_settings), style = MaterialTheme.typography.titleMedium)
     SwitchRow(stringResource(R.string.home_new), stringResource(R.string.home_new_info), isNew == true) { HomeStore.setNew(context, it) }
     SwitchRow(stringResource(R.string.tv_send), stringResource(R.string.tv_send_info), tv == true) { TvSnapshot.setEnabled(context, it) }
+    if (tv == true) {
+        val health by remember { TvSnapshot.healthEnabled(context) }.collectAsState()
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        // On only with at least one of the permissions; what was not allowed is left out.
+        val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.health.connect.client.PermissionController.createRequestPermissionResultContract()) { granted ->
+            TvSnapshot.setHealth(context, granted.any { it in TvHealth.Permissions })
+        }
+        SwitchRow(stringResource(R.string.tv_health), stringResource(R.string.tv_health_info), health == true) { want ->
+            if (!want) TvSnapshot.setHealth(context, false)
+            else scope.launch {
+                if (TvHealth.granted(context).containsAll(TvHealth.Permissions)) TvSnapshot.setHealth(context, true)
+                else runCatching { ask.launch(TvHealth.Permissions) }
+            }
+        }
+    }
 }
 
 @Composable

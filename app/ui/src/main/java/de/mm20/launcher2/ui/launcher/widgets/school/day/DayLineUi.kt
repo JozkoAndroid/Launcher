@@ -358,7 +358,7 @@ private fun LazyItemScope.NowItem(i: DayItem, today: LocalDate, time: LocalTime,
                 t.subject.isBlank() -> due.replaceFirstChar { it.titlecase() }
                 else -> stringResource(R.string.moment_due, t.subject, due)
             }
-            first = start(null, title, DefaultMinutes)
+            first = start(null, de.mm20.launcher2.ui.launcher.widgets.school.pages.focusText(t), DefaultMinutes)
             if (i.tickable) second = done
         }
         is DayItem.Step -> {

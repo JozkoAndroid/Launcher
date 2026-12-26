@@ -8,7 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 object HomeStore {
     private const val Prefs = "school_home"
     private val newHome = MutableStateFlow<Boolean?>(null)
-    private val closed = MutableStateFlow<Set<String>>(emptySet())
+    private val closed = MutableStateFlow<Set<String>>(emptySet()) // in the order they were closed
 
     private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(Prefs, Context.MODE_PRIVATE)
 
@@ -17,7 +17,8 @@ object HomeStore {
     fun isNew(context: Context): StateFlow<Boolean?> {
         if (newHome.value == null) {
             newHome.value = prefs(context).getBoolean("new_home", false)
-            closed.value = prefs(context).getStringSet("closed", null).orEmpty().toSet()
+            // Until round 42 an unordered set, which could drop a key that still counted.
+            closed.value = prefs(context).getString("closed_list", null)?.split('\n')?.toSet() ?: prefs(context).getStringSet("closed", null).orEmpty().toSet()
         }
         return newHome
     }
@@ -32,8 +33,8 @@ object HomeStore {
 
     fun close(context: Context, key: String) {
         // The last 30 are plenty: keys carry their day.
-        val next = (closed.value.toList().takeLast(29) + key).toSet()
+        val next = ((closed.value - key).toList().takeLast(29) + key).toSet()
         closed.value = next
-        prefs(context).edit().putStringSet("closed", next).apply()
+        prefs(context).edit().putString("closed_list", next.joinToString("\n")).remove("closed").apply()
     }
 }

@@ -57,6 +57,9 @@ interface BriefRepository {
     /** Cheap to call often (every minute while the home screen is visible); does work only when due. */
     fun refreshIfDue()
 
+    /** Back on screen (round 42): only the school tasks, so a tick made on the TV or in Schoolhelp shows at once. */
+    fun refreshTasks()
+
     /** Opens Schoolhelp's login page via [openUrl]; the browser returns through [handleLoginCallback]. */
     fun login(openUrl: (String) -> Unit)
 
@@ -127,6 +130,7 @@ class SampleBriefRepository : BriefRepository {
     override val feed: Flow<Feed?> = flowOf(SampleFeed.create())
     override val status = MutableStateFlow<BriefStatus>(BriefStatus.Ok)
     override val hasGeminiKey = MutableStateFlow(false)
+    override fun refreshTasks() {}
     override fun refreshIfDue() {}
     override fun login(openUrl: (String) -> Unit) {}
     override fun handleLoginCallback(uri: String) {}

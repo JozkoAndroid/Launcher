@@ -73,6 +73,8 @@ import de.mm20.launcher2.schoolbrief.TaskRow
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.launcher.helper.claimLongPress
 import de.mm20.launcher2.ui.launcher.widgets.clock.parts.DateWeatherPartProvider
+import de.mm20.launcher2.ui.launcher.widgets.school.pages.CloseRules
+import de.mm20.launcher2.ui.launcher.widgets.school.pages.focusText
 import de.mm20.launcher2.ui.launcher.widgets.school.BriefStatusContent
 import de.mm20.launcher2.ui.launcher.widgets.school.DayBarMode
 import de.mm20.launcher2.ui.launcher.widgets.school.FolderAppsSheet
@@ -129,18 +131,24 @@ fun HomeScreen(minHeight: Dp, onPage: (SchoolPage) -> Unit) {
     val settings by ctxVm.settings.collectAsState()
     val closed by remember { HomeStore.closedWarnings(context) }.collectAsState()
     val list = habits()
-    val sheets = remember { HomeSheets() }
+    val sheets = rememberHomeSheets()
     val startFocus = rememberFocusStarter()
     val date = remember { DateWeatherPartProvider() }
 
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         // Back on home: fresh values, and what the other device ticked.
+        vm.wake()
         ctxVm.refresh()
         HabitSync.pullSoon(context)
         onPauseOrDispose {}
     }
     // The TV reads steps, data and lunch from Schoolhelp (only if switched on in the settings).
-    LaunchedEffect(cards) { TvSnapshot.offer(context, cards) }
+    // Two quiet seconds first: right after a night the old values are still here, until the refresh above arrives.
+    val readOn by ctxVm.readOn.collectAsState()
+    LaunchedEffect(cards, readOn) {
+        kotlinx.coroutines.delay(2_000)
+        if (readOn == LocalDate.now()) TvSnapshot.offer(context, cards)
+    }
 
     HomeContent(
         minHeight = minHeight, feed = feed, now = now, recording = recording, habits = list,
@@ -150,8 +158,9 @@ fun HomeScreen(minHeight: Dp, onPage: (SchoolPage) -> Unit) {
         folders = { FoldersRow() },
         status = { BriefStatusContent(status, hasFeed = feed != null, onLogin = { vm.login(context) }, onRetry = { vm.retry() }) },
         actions = HomeActions(
-            onStudy = { title -> startFocus(null, title, StudyMinutes) },
-            onOpenTask = { t -> if (t.kind == SchoolTask.Test) sheets.open = HomeSheet.Test(t.title) else Links.openSchoolhelp(context) },
+            // The countdown takes the screen; closing it leaves the pill above the dock (round 42).
+            onStudy = { title -> startFocus(null, title, StudyMinutes); sheets.open = HomeSheet.Focus(title) },
+            onOpenTask = { t -> openTask(t, sheets, context) },
             onDone = { id, done -> vm.markDone(id, done) },
             onDay = { DayRequest.mode.value = DayBarMode.Task; onPage(SchoolPage.Day) },
             onSheet = { sheets.open = it },
@@ -164,6 +173,13 @@ fun HomeScreen(minHeight: Dp, onPage: (SchoolPage) -> Unit) {
         ),
     )
     HomeSheetHost(sheets)
+}
+
+/** A tap on a school task: a test shows what it covers, an appointment its documents, the rest Schoolhelp. */
+internal fun openTask(t: SchoolTask, sheets: HomeSheets, context: android.content.Context) = when (t.kind) {
+    SchoolTask.Test -> sheets.open = HomeSheet.Test(t.title)
+    SchoolTask.Appointment -> sheets.open = HomeSheet.Meeting(t.id)
+    else -> Links.openSchoolhelp(context)
 }
 
 internal class HomeActions(
@@ -219,7 +235,7 @@ internal fun HomeContent(
                 Spacer(Modifier.height(if (wide) 28.dp else 18.dp))
                 if (feed != null && moment != null) {
                     RegisterSubjects(feed)
-                    Moment(moment, recording, today, wide, content, actions, done)
+                    Moment(moment, recording, today, now.toLocalTime().let { it >= CloseRules.From || it.hour < 4 }, wide, content, actions, done)
                 }
                 status()
             }
@@ -372,7 +388,7 @@ private fun DayLine(parts: List<DayPart>, content: Color) {
 
 /** One small line, one large, at most one button. */
 @Composable
-private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, wide: Boolean, content: Color, actions: HomeActions, onDone: (SchoolTask) -> Unit) {
+private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, evening: Boolean, wide: Boolean, content: Color, actions: HomeActions, onDone: (SchoolTask) -> Unit) {
     val small: String
     val title: String
     var number = false
@@ -400,7 +416,8 @@ private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, wide:
             }
             title = HomeRules.shortTitle(t)
             open = { actions.onOpenTask(t) }
-            action = stringResource(R.string.moment_start, StudyMinutes) to { actions.onStudy(title) }
+            val work = focusText(t)
+            action = stringResource(R.string.moment_start, StudyMinutes) to { actions.onStudy(work) }
             if (t.kind != SchoolTask.Test) second = stringResource(R.string.moment_done) to { onDone(t) }
         }
         is HomeMoment.OpenHabit -> {
@@ -412,13 +429,16 @@ private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, wide:
         }
         is HomeMoment.Tomorrow -> {
             small = stringResource(R.string.moment_tomorrow_at, m.first.start); title = m.first.subject
-            action = stringResource(R.string.moment_plan) to actions.onDay
+            action = stringResource(R.string.close_title) to { actions.onSheet(HomeSheet.CloseDay) }
+            second = stringResource(R.string.moment_plan) to actions.onDay
         }
         HomeMoment.Free -> {
             small = stringResource(R.string.moment_free_sub); title = stringResource(R.string.moment_free)
-            open = actions.onDay
+            open = { actions.onSheet(HomeSheet.Now) }
         }
     }
+    // In the evening the way to close the day is here, whatever the moment is about.
+    if (evening && action != null && second == null) second = stringResource(R.string.close_title) to { actions.onSheet(HomeSheet.CloseDay) }
     // A running recording is the moment, whatever the lesson: its pause is the button.
     if (recording != null) {
         action = stringResource(if (recording.paused) R.string.recording_resume_long else R.string.recording_pause_long) to { actions.onPause(!recording.paused) }
@@ -444,10 +464,10 @@ private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, wide:
     }
     if (action != null) {
         Spacer(Modifier.height(14.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // With a large font the second one goes on its own line instead of off the screen.
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
             InkPill(action.first, content, action.second)
             second?.let { (label, onClick) ->
-                Spacer(Modifier.width(8.dp))
                 Box(
                     Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center,

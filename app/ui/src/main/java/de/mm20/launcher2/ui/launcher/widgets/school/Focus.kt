@@ -104,6 +104,8 @@ object FocusTimer : KoinComponent {
     }
 
     fun start(context: Context, step: Int?, text: String, minutes: Int) {
+        // Whatever ran until now still counts.
+        current(context).value?.let { FocusLog.add(context, it, it.endsAt - System.currentTimeMillis()) }
         val f = Focus(step, text, minutes, System.currentTimeMillis() + minutes * 60_000L)
         save(context, f)
         val am = alarms(context)
@@ -121,6 +123,7 @@ object FocusTimer : KoinComponent {
     /** Ends the session early; [done] = tick the plan step in Schoolhelp. */
     fun stop(context: Context, done: Boolean) {
         val f = current(context).value ?: return
+        FocusLog.add(context, f, f.endsAt - System.currentTimeMillis())
         if (done) f.step?.let { brief.setStepDone(it, true) }
         alarms(context).cancel(alarm(context))
         FocusGuardService.stop(context)
@@ -138,6 +141,7 @@ object FocusTimer : KoinComponent {
     /** Time is up (alarm, or the countdown on screen reached 0): the loud notification, nothing ticked. */
     internal fun finished(context: Context) {
         val f = current(context).value ?: return
+        FocusLog.add(context, f, 0L)
         alarms(context).cancel(alarm(context))
         FocusGuardService.stop(context)
         save(context, null)
@@ -215,6 +219,40 @@ object FocusTimer : KoinComponent {
     }
 }
 
+/**
+ * What was worked on and how long (round 42), on the phone only: today's minutes on the focus page and "zatiaľ
+ * 40 min" on a suggestion. The last 80 sessions.
+ */
+internal object FocusLog {
+    private const val Prefs = "focus_log"
+    private const val Keep = 80
+
+    data class Entry(val day: java.time.LocalDate, val minutes: Int, val text: String)
+
+    /** [left] = ms the session still had to go. Less than a minute is not a session. */
+    fun add(context: Context, f: Focus, left: Long) {
+        val minutes = (f.minutes - left.coerceAtLeast(0) / 60_000f).toInt()
+        if (minutes < 1) return
+        val lines = raw(context).takeLast(Keep - 1) + "${java.time.LocalDate.now().toEpochDay()}|$minutes|${f.text.replace('\n', ' ')}"
+        context.getSharedPreferences(Prefs, Context.MODE_PRIVATE).edit().putString("log", lines.joinToString("\n")).apply()
+    }
+
+    fun entries(context: Context): List<Entry> = raw(context).mapNotNull(::parse)
+
+    internal fun parse(line: String): Entry? {
+        val p = line.split('|', limit = 3)
+        return if (p.size < 3) null else Entry(java.time.LocalDate.ofEpochDay(p[0].toLongOrNull() ?: return null), p[1].toIntOrNull() ?: return null, p[2])
+    }
+
+    fun today(context: Context, today: java.time.LocalDate = java.time.LocalDate.now()): Int = entries(context).filter { it.day == today }.sumOf { it.minutes }
+
+    /** Minutes on [text] in the last [days] days. */
+    fun on(context: Context, text: String, today: java.time.LocalDate, days: Long = 14): Int =
+        entries(context).filter { it.text == text && it.day.isAfter(today.minusDays(days)) }.sumOf { it.minutes }
+
+    private fun raw(context: Context) = context.getSharedPreferences(Prefs, Context.MODE_PRIVATE).getString("log", null)?.split('\n').orEmpty()
+}
+
 class FocusAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val c = context.applicationContext
@@ -240,7 +278,9 @@ internal fun rememberFocusStarter(): (step: Int?, text: String, minutes: Int) ->
         pending?.let { (s, t, m) -> FocusTimer.start(context, s, t, m) }
         pending = null
     }
-    return { step, text, minutes ->
+    return start@{ step, text, minutes ->
+        // A running session is never replaced by a tap: its page opens, and it can be stopped there.
+        if ((FocusTimer.current(context).value?.endsAt ?: 0L) > System.currentTimeMillis()) return@start
         val granted = Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (granted) FocusTimer.start(context, step, text, minutes)
@@ -424,7 +464,7 @@ fun FocusWidget(widget: de.mm20.launcher2.widgets.FocusWidget) {
  * countdown large in the accent, the task beside it.
  */
 @Composable
-internal fun FocusLine(modifier: Modifier = Modifier) {
+internal fun FocusLine(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null) {
     val context = LocalContext.current
     val f by FocusTimer.current(context).collectAsState()
     val focus = f ?: return
@@ -436,6 +476,7 @@ internal fun FocusLine(modifier: Modifier = Modifier) {
             .padding(bottom = 10.dp)
             .widthIn(max = 360.dp)
             .pillSurface(androidx.compose.foundation.shape.CircleShape)
+            .then(if (onClick != null) Modifier.clickable(role = androidx.compose.ui.semantics.Role.Button, onClick = onClick) else Modifier)
             .padding(start = 10.dp, end = 18.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

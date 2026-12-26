@@ -65,7 +65,10 @@ import de.mm20.launcher2.ui.launcher.widgets.clock.ClockWidget
 import de.mm20.launcher2.ui.launcher.widgets.school.home.AppsHandle
 import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeMenu
 import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeScreen
+import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeSheet
+import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeSheetHost
 import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeStore
+import de.mm20.launcher2.ui.launcher.widgets.school.home.rememberHomeSheets
 import de.mm20.launcher2.ui.launcher.widgets.school.home.SchoolPage
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.luminance
@@ -111,6 +114,9 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
         if (fillHeight == null || newHome == null) return
         val isNew = newHome == true
         var menu by remember { mutableStateOf(false) }
+        val sheets = rememberHomeSheets()
+        // The new home has no edit mode: switched on from the edit bar's settings, it must not stay locked.
+        LaunchedEffect(isNew) { if (isNew) editMode = false }
         // The floating column's height (handle, dock, focus pill), so the page ends above it.
         var barPx by remember { mutableIntStateOf(0) }
         val go: (SchoolPage) -> Unit = { page -> scope.launch { state.open(page, context) } }
@@ -235,13 +241,14 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                         .padding(bottom = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    de.mm20.launcher2.ui.launcher.widgets.school.FocusLine()
+                    de.mm20.launcher2.ui.launcher.widgets.school.FocusLine { sheets.open = HomeSheet.Focus() }
                     if (isNew) AppsHandle { go(SchoolPage.Apps) }
                     de.mm20.launcher2.ui.launcher.widgets.school.FloatingDock()
                 }
             }
         }
         if (menu) HomeMenu(onDismiss = { menu = false })
+        HomeSheetHost(sheets)
         // Round 37: the scaffold's gesture lock follows edit mode, also after the launcher is recreated, and is
         // released when this page leaves the screen (a lock left behind froze every gesture until a restart).
         val lockOwner = "home"

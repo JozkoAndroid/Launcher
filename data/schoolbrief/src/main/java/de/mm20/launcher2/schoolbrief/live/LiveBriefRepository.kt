@@ -117,10 +117,45 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
     override fun markDone(taskId: String, done: Boolean) {
         // Change the list at once (undo shows the task again); Schoolhelp's mark_done changes only the student's own tick.
         feed.value?.let { f -> feed.value = f.copy(tasks = f.tasks.map { if (it.id == taskId) it.copy(done = done) else it }) }
+        // Not in Schoolhelp yet: there is nothing to tick there.
+        if (taskId.startsWith("local-")) { scope.launch { feed.value?.let { writeCache(it) } }; return }
+        // Round 42: queued like plan steps and own tasks. Before, a tick made offline was forgotten.
+        val op = PendingOp(TickRules.Action, buildJsonObject { put("event_id", taskId); put("done", done) })
         scope.launch {
-            runCatching { mcp.appCall("mark_done", buildJsonObject { put("event_id", taskId); put("done", done) }) }
-                .onSuccess { feed.value?.let { writeCache(it) } }
-                .onFailure { Log.w(Tag, "mark_done failed", it); lastAttempt = 0; prefs.edit().putLong(KeyDataAt, 0).apply() }
+            pending.put(op) { it.action == TickRules.Action && it.args["event_id"] == op.args["event_id"] }
+            pendingChanges.value = pending.all().size
+            feed.value?.let { writeCache(it) }
+            if (auth.isLoggedIn) syncLock.withLock { flush() }
+        }
+    }
+
+    /** Ticks Schoolhelp has taken, with the time: a list read before that is older than the tick. */
+    private val sentTicks = java.util.concurrent.ConcurrentHashMap<String, TickRules.Sent>()
+    private fun withTicks(tasks: List<de.mm20.launcher2.schoolbrief.SchoolTask>, readAt: Long) =
+        TickRules.apply(tasks, TickRules.waiting(pending.all()), sentTicks, readAt)
+
+    private var tasksJob: Job? = null
+    @Volatile private var tasksAt = 0L
+
+    override fun refreshTasks() = readTasksIfOlder(TasksOnReturnMs)
+
+    /** Quiet: no status, no brief, no news; if it fails, the normal refresh will say so. */
+    private fun readTasksIfOlder(than: Long) {
+        val now = System.currentTimeMillis()
+        val last = maxOf(tasksAt, prefs.getLong(KeyDataAt, 0))
+        if (!auth.isLoggedIn || feed.value == null || job?.isActive == true || tasksJob?.isActive == true || now - last < than) return
+        tasksAt = now
+        tasksJob = scope.launch {
+            if (!pending.isEmpty()) runCatching { syncLock.withLock { flush() } }
+            val readAt = System.currentTimeMillis()
+            val today = LocalDate.now()
+            runCatching { FeedBuilder.tasks(readEvents(today), today) }.onSuccess { parts ->
+                val f = feed.value ?: return@onSuccess
+                // A full refresh that finished meanwhile is newer.
+                if (prefs.getLong(KeyDataAt, 0) > readAt) return@onSuccess
+                val next = f.copy(tasks = withTicks(parts.tasks, readAt), daysOff = parts.daysOff)
+                if (next != f) { feed.value = next; writeCache(next) }
+            }.onFailure { Log.w(Tag, "reading tasks failed", it) }
         }
     }
 
@@ -180,6 +215,7 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
                 val next = op.afterRefusal()
                 if (next != null) { pending.replace(op, next); allSent = false; continue }
             }
+            if (!refused) TickRules.waiting(listOf(op)).forEach { (id, done) -> sentTicks[id] = TickRules.Sent(done, System.currentTimeMillis()) }
             pending.remove(op)
             pendingChanges.value = pending.all().size
             if (op.action == "calendar.add_private") { lastAttempt = 0; prefs.edit().putLong(KeyDataAt, 0).apply() }
@@ -249,7 +285,10 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
     }
 
     override fun setStepDone(index: Int, done: Boolean) {
-        change(PendingOp("today.set_step", buildJsonObject { put("i", index); put("done", done) })) {
+        change(PendingOp("today.set_step", buildJsonObject { put("i", index); put("done", done)
+            // The plan's own day: a tick sent after midnight must not land on the next day's plan.
+            put("day", today.value?.day ?: LocalDate.now().toString())
+        })) {
             it.copy(steps = it.steps.map { s -> if (s.index == index) s.copy(done = done) else s })
         }
     }
@@ -282,7 +321,7 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
         val briefDue = latestSlot(LocalDateTime.now()).isAfter(briefAt())
         val due = feed.value == null || dataAge > DataMaxAgeMs || briefDue
         // After a failure, wait 5 minutes before trying again.
-        if (!due || now - lastAttempt < RetryMs) return
+        if (!due || now - lastAttempt < RetryMs) { readTasksIfOlder(TasksEveryMs); return }
         lastAttempt = now
         job = scope.launch { refresh(forceBrief = false) }
     }
@@ -344,21 +383,8 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
             val today = nowZ.toLocalDate()
 
             val timetable = mcp.appCall("timetable.read")
-            val items = mutableListOf<JsonObject>()
-            var offset: Int? = 0
-            var pages = 0
-            while (offset != null && pages++ < 10) {
-                // No "limit": Schoolhelp rejects large values ("Capability number out of range").
-                // Its own page size is used; "offset" only from the second page on.
-                val page = mcp.appCall("list_events", buildJsonObject {
-                    put("start", today.minusDays(30).toString())
-                    put("end", today.plusDays(15).toString())
-                    if (offset != null && offset > 0) put("offset", offset)
-                })
-                page["items"]?.jsonArray?.forEach { items += it.jsonObject }
-                offset = page["next_offset"]?.jsonPrimitive?.intOrNull
-            }
-            val parts = FeedBuilder.tasks(items, today)
+            val readAt = System.currentTimeMillis()
+            val parts = FeedBuilder.tasks(readEvents(today), today)
             val lessons = FeedBuilder.timetable(timetable)
 
             val previous = feed.value
@@ -387,7 +413,7 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
                 updated = nowZ.truncatedTo(ChronoUnit.SECONDS).toString(),
                 brief = brief,
                 news = news,
-                tasks = parts.tasks,
+                tasks = withTicks(parts.tasks, readAt),
                 daysOff = parts.daysOff,
                 timetable = lessons,
             )
@@ -401,6 +427,24 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
             Log.w(Tag, "refresh failed", e)
             status.value = BriefStatus.Error(e.message ?: e.javaClass.simpleName)
         }
+    }
+
+    private suspend fun readEvents(today: LocalDate): List<JsonObject> {
+        val items = mutableListOf<JsonObject>()
+        var offset: Int? = 0
+        var pages = 0
+        while (offset != null && pages++ < 10) {
+            // No "limit": Schoolhelp rejects large values ("Capability number out of range").
+            // Its own page size is used; "offset" only from the second page on.
+            val page = mcp.appCall("list_events", buildJsonObject {
+                put("start", today.minusDays(30).toString())
+                put("end", today.plusDays(15).toString())
+                if (offset != null && offset > 0) put("offset", offset)
+            })
+            page["items"]?.jsonArray?.forEach { items += it.jsonObject }
+            offset = page["next_offset"]?.jsonPrimitive?.intOrNull
+        }
+        return items
     }
 
     private fun briefAt(): LocalDateTime =
@@ -423,6 +467,9 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
         private const val KeyBriefIsTemplate = "brief_is_template"
         private const val DataMaxAgeMs = 15 * 60_000L
         private const val RetryMs = 5 * 60_000L
+        /** Ticks from the TV: while home is visible, and when coming back to it. */
+        private const val TasksEveryMs = 3 * 60_000L
+        private const val TasksOnReturnMs = 30_000L
 
         /** The most recent slot at or before [now] (yesterday's evening slot before 06:30). */
         fun latestSlot(now: LocalDateTime): LocalDateTime {

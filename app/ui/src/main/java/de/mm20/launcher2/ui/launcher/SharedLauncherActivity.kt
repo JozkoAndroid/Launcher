@@ -494,6 +494,8 @@ abstract class SharedLauncherActivity(
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         isNewIntent = true
+        // Fork (round 42): the home button closes a full page, as it would an app.
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) de.mm20.launcher2.ui.launcher.widgets.school.pages.PageVeil.home.tryEmit(Unit)
     }
 
     override fun onPause() {
