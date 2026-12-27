@@ -35,12 +35,13 @@ import de.mm20.launcher2.ui.settings.SettingsActivity
 /** Holding a free spot on the new home: the wallpaper, the settings. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HomeMenu(onDismiss: () -> Unit) {
+internal fun HomeMenu(onParts: () -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
     fun start(i: Intent) { runCatching { context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }; onDismiss() }
     androidx.compose.runtime.LaunchedEffect(Unit) { de.mm20.launcher2.ui.launcher.widgets.school.pages.PageVeil.home.collect { onDismiss() } }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+            MenuRow(R.drawable.widgets_24px, stringResource(R.string.parts_title)) { onDismiss(); onParts() }
             MenuRow(R.drawable.wallpaper_24px, stringResource(R.string.wallpaper)) { start(Intent.createChooser(Intent(Intent.ACTION_SET_WALLPAPER), null)) }
             MenuRow(R.drawable.school_24px, stringResource(R.string.school_settings)) { Links.openSchoolSettings(context); onDismiss() }
             MenuRow(R.drawable.settings_24px, stringResource(R.string.settings)) { start(Intent(context, SettingsActivity::class.java)) }
@@ -54,6 +55,34 @@ private fun MenuRow(icon: Int, label: String, onClick: () -> Unit) {
         Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(18.dp))
         Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** One switch per part, nothing else to set (round 47, user: no complex settings). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun HomePartsSheet(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    val shown by remember { HomeStore.parts(context) }.collectAsState()
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        PartsContent(shown.orEmpty()) { p, on -> HomeStore.show(context, p, on) }
+    }
+}
+
+@Composable
+internal fun PartsContent(shown: Set<HomePart>, onChange: (HomePart, Boolean) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+        Text(stringResource(R.string.parts_title), style = de.mm20.launcher2.ui.launcher.widgets.school.SchoolFonts.serifDisplay(26), modifier = Modifier.padding(bottom = 8.dp))
+        for (p in HomePart.entries) {
+            val (title, info) = when (p) {
+                HomePart.Brief -> R.string.brief_title to R.string.parts_brief
+                HomePart.Abi -> R.string.abi_title to R.string.parts_abi
+                HomePart.Messages -> R.string.more_messages to R.string.parts_messages
+                HomePart.Health -> R.string.more_health to R.string.parts_health
+                HomePart.Habits -> R.string.habits_title to R.string.parts_habits
+            }
+            SwitchRow(stringResource(title), stringResource(info), p in shown) { onChange(p, it) }
+        }
     }
 }
 

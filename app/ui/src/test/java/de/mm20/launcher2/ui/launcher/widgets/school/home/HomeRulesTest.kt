@@ -193,4 +193,11 @@ class HomeRulesTest {
         assertEquals(listOf(null, 0.4f, 0f), HomeMoreRules.bars(listOf(null, 5_000, 0), 10_000))
         assertEquals(1f, HomeMoreRules.bars(listOf(20_000), 10_000).single())
     }
+
+    @Test
+    fun theTabletShowsTheDayAndTheAbiturInsteadOfSteps() {
+        val tablet = HomeStore.defaultParts(true)
+        assertEquals(setOf(HomePart.Brief, HomePart.Abi, HomePart.Messages, HomePart.Habits), tablet)
+        assertEquals(setOf(HomePart.Messages, HomePart.Health, HomePart.Habits), HomeStore.defaultParts(false))
+    }
 }

@@ -819,7 +819,7 @@ internal fun dueLabel(due: LocalDate, today: LocalDate, time: String?): String {
     return if (time != null) "$day $time" else day
 }
 
-private fun updatedTime(feed: Feed): String =
+internal fun updatedTime(feed: Feed): String =
     runCatching { OffsetDateTime.parse(feed.updated).toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm")) }
         .getOrDefault("–")
 

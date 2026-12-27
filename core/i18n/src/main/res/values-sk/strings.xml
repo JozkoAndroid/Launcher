@@ -1554,4 +1554,13 @@
     <string name="push_next">Ešte %1$d a bude to %2$d za sebou.</string>
     <string name="push_past">%1$d za sebou, viac než každý cieľ.</string>
     <string name="push_rest">Dnes nič naplánované.</string>
+    <!-- Round 47: what home shows -->
+    <string name="parts_title">Čo je na domove</string>
+    <string name="parts_edit">Vybrať, čo tu je</string>
+    <string name="parts_brief">Čo prinesie deň, v pár vetách</string>
+    <string name="parts_abi">Odhad známky a čo potrebuješ dostať</string>
+    <string name="parts_messages">Neprečítané a z posledného týždňa, zo Schoolhelpu</string>
+    <string name="parts_health">Kroky, spánok a tréningy zo Samsung Health</string>
+    <string name="parts_habits">Dni za sebou a posledných sedem dní</string>
+    <string name="more_abi_link">Vložiť odkaz z Abi-Stand</string>
 </resources>

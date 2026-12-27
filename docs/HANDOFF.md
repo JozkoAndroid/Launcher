@@ -517,7 +517,7 @@ run the tests, then ask me for the device results of section 7 before changing g
 - `SchoolhelpSyncTest`: the whole sync against a fake Schoolhelp with the live limits. **New Schoolhelp calls: read the schema (`app_tools`, detail full) and add the limits there.**
 - A deleted Fach is made again, a refused summary note no longer counts as a failed sync, being signed out is said plainly.
 - All calls checked against the live schemas on 27 December 2026. One more mismatch fixed: `calendar.add_private` titles are at most 120 characters.
-- Not confirmed yet: the notes in the real account (only read, never written, from the session).
+- Confirmed in the real account in round 46.
 - For the TV: tomorrow's bag and the steps of the last 6 days in "TV dáta", offered every minute while home is visible (bag after 2 minutes, the rest after 30).
 
 ## Round 46: home scrolls on purpose, reminder per habit
@@ -531,5 +531,15 @@ run the tests, then ask me for the device results of section 7 before changing g
 - **Gestures**: a swipe up on the page scrolls first; at the end the next swipe opens the apps, never the same one (`endsHere`). On the dock and the handle a swipe up always
   opens them. Leaving home or pressing the home button goes back to the first page.
 - **Evening reminder per habit** (`HabitReminder.Settings.ids`, `remind_ids`; null = all, the old single switch), one time for all, per device, not in the synced note.
-- On 27 December 2026 the real account still had no Fach "Návyky": the sync of round 45 is not confirmed. The reason, if Schoolhelp refuses, is now also on home under the habits.
+- Confirmed on 27 December 2026, 14:20: "Návyky dáta", "Návyky 2026" and "TV dáta" are in the real account. If Schoolhelp ever refuses, the reason is also on home under the habits.
 - Not on a device yet: the scrolling with the gestures, Health Connect's dialog from home, the reminder.
+
+## Round 47: tablet home, what home shows
+
+- **Parts** (`HomePart`, `HomeStore.parts`): Prehľad dňa, Abitur, Správy, Zdravie, Návyky, each one switch, per device. "Vybrať, čo tu je" at the end of home, or hold a free spot
+  (`HomePartsSheet`). No order, no sizes: the user wants no complex settings.
+- **Defaults** until something is switched: tablet = day, Abitur, messages, habits (no health, user); phone and Fold = messages, health, habits. A tablet is at least 600dp wide without a hinge.
+- **Tablet**: the day's sentences (`DayOverview`, without news) sit on the first page, beside the moment lying flat and below it upright (`HomeMoreRules.briefOnFirstPage`).
+- **Abitur on home**: estimate, points to the next tenth, the most important next grade (`goalText`, shared with the Abitur page). Needs the private link pasted on that device.
+- **"Zavrieť deň"** is on home every evening from 20:00 as its own line. Before, it was missing whenever homework was the moment, because "Hotovo" had its place.
+- Not on a device yet: all of it.

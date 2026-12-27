@@ -85,6 +85,8 @@ sealed interface HomeSheet {
     data object Add : HomeSheet
     data object Habits : HomeSheet
     data object NewHabit : HomeSheet
+    /** What home shows. */
+    data object Parts : HomeSheet
     data class Test(val title: String) : HomeSheet
     /** A full page over the launcher (round 42). */
     sealed interface Page : HomeSheet
@@ -156,6 +158,7 @@ fun HomeSheetHost(sheets: HomeSheets) {
         HomeSheet.Add -> AddEventSheet(onDismiss = close)
         HomeSheet.Habits -> HabitsFull(onClose = close)
         HomeSheet.NewHabit -> HabitsFull(adding = true, onClose = close)
+        HomeSheet.Parts -> HomePartsSheet(close)
         is HomeSheet.Test -> RevisionSheet(s.title, onStudy = { text, minutes -> startFocus(null, text, minutes); sheets.open = HomeSheet.Focus(text) }, onDismiss = close)
         // One window for all of them: "Čo teraz" turns into the countdown without the launcher showing in between.
         is HomeSheet.Page -> FullPage(close, stay = s is HomeSheet.Focus || s is HomeSheet.Meeting) { leave ->

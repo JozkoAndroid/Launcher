@@ -130,6 +130,7 @@ fun HomeScreen(minHeight: Dp, onPage: (SchoolPage) -> Unit) {
     val sheets = rememberHomeSheets()
     val startFocus = rememberFocusStarter()
     val date = remember { DateWeatherPartProvider() }
+    val parts = remember { HomeStore.parts(context) }.collectAsState().value.orEmpty()
 
     androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
         // Back on home: fresh values, and what the other device ticked.
@@ -161,6 +162,7 @@ fun HomeScreen(minHeight: Dp, onPage: (SchoolPage) -> Unit) {
         music = cards.firstNotNullOfOrNull { it as? ContextCard.Music },
         dateLine = { date.Component(compactLayout = false) },
         folders = { FoldersRow() },
+        brief = HomePart.Brief in parts,
         status = { BriefStatusContent(status, hasFeed = feed != null, onLogin = { vm.login(context) }, onRetry = { vm.retry() }) },
         actions = HomeActions(
             // The countdown takes the screen; closing it leaves the pill above the dock (round 42).
@@ -179,9 +181,13 @@ fun HomeScreen(minHeight: Dp, onPage: (SchoolPage) -> Unit) {
     )
     val chats by vm.chats.collectAsState()
     HomeMore(
-        chats = if (status == BriefStatus.NeedsLogin) emptyList() else chats, health = homeHealth(cards, now.toLocalDate(), ctxVm::refresh),
+        parts = if (HomeMoreRules.briefOnFirstPage(LocalConfiguration.current.screenWidthDp, minHeight)) parts - HomePart.Brief else parts,
+        feed = feed, abi = if (HomePart.Abi in parts) homeAbi() else null,
+        chats = if (status == BriefStatus.NeedsLogin) emptyList() else chats,
+        health = if (HomePart.Health in parts) homeHealth(cards, now.toLocalDate(), ctxVm::refresh) else null,
         habits = list, habitProblem = HabitSync.lastProblem.collectAsState().value, now = now,
         onChats = { Links.openSchoolhelp(context) }, onHealth = { ctxVm.open(ContextCard.Steps(0, 0)) }, onHabits = { sheets.open = HomeSheet.Habits },
+        onBrief = { sheets.open = HomeSheet.Brief }, onAbi = { sheets.open = HomeSheet.Abi }, onEdit = { sheets.open = HomeSheet.Parts },
     )
     HomeSheetHost(sheets)
 }
@@ -221,6 +227,7 @@ internal fun HomeContent(
     folders: @Composable () -> Unit,
     status: @Composable () -> Unit,
     actions: HomeActions,
+    brief: Boolean = false,
 ) {
     val content = schoolContentColor()
     val wide = LocalConfiguration.current.screenWidthDp >= 600
@@ -229,7 +236,8 @@ internal fun HomeContent(
     val columns = LocalConfiguration.current.screenWidthDp >= 1000
     val moment = feed?.let { HomeRules.moment(it, now, habits) }
     // The task that is the moment is not listed again below. With less room (button navigation, music, news) two rows.
-    val needed = 634.dp + (if (music != null) 49.dp else 0.dp) + (if (warning != null) 64.dp else 0.dp)
+    val evening = now.toLocalTime().let { it >= CloseRules.From || it.hour < 4 }
+    val needed = 634.dp + (if (evening) 56.dp else 0.dp) + (if (music != null) 49.dp else 0.dp) + (if (warning != null) 64.dp else 0.dp)
     val room = if (!wide && minHeight < needed) HomeRules.MaxTasks - 1 else HomeRules.MaxTasks
     // Undo for a few seconds after a tick, in the tasks' header: nothing moves twice.
     var undo by remember { mutableStateOf<SchoolTask?>(null) }
@@ -245,11 +253,21 @@ internal fun HomeContent(
                 Box(Modifier.fillMaxWidth().height(58.dp).offset(x = (-8).dp), contentAlignment = Alignment.CenterStart) { dateLine() }
                 News(warning, settings, now, actions)
                 Spacer(Modifier.height(if (wide) 24.dp else 18.dp))
-                if (feed != null && moment != null) {
-                    RegisterSubjects(feed)
-                    Moment(moment, recording, today, now.toLocalTime().let { it >= CloseRules.From || it.hour < 4 }, wide, content, actions, done)
+                // The day in a few sentences, where a tablet has room for it: beside the moment, upright below it.
+                val overview: @Composable () -> Unit = {
+                    if (brief && feed != null && HomeMoreRules.briefOnFirstPage(LocalConfiguration.current.screenWidthDp, minHeight)) DayOverview(feed, content) { actions.onSheet(HomeSheet.Brief) }
                 }
-                status()
+                Row(Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        if (feed != null && moment != null) {
+                            RegisterSubjects(feed)
+                            Moment(moment, recording, today, evening, wide, content, actions, done)
+                        }
+                        status()
+                        if (!columns) { Spacer(Modifier.height(if (brief) 32.dp else 0.dp)); overview() }
+                    }
+                    if (columns && brief) { Spacer(Modifier.width(48.dp)); Column(Modifier.weight(1f)) { overview() } }
+                }
             }
             Column(Modifier.padding(top = 12.dp)) {
                 if (feed != null) {
@@ -405,8 +423,6 @@ private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, eveni
             open = { actions.onSheet(HomeSheet.Now) }
         }
     }
-    // In the evening the way to close the day is here, whatever the moment is about.
-    if (evening && action != null && second == null) second = stringResource(R.string.close_title) to { actions.onSheet(HomeSheet.CloseDay) }
     // A running recording is the moment, whatever the lesson: its pause is the button.
     if (recording != null) {
         action = stringResource(if (recording.paused) R.string.recording_resume_long else R.string.recording_pause_long) to { actions.onPause(!recording.paused) }
@@ -442,6 +458,12 @@ private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, eveni
                 ) { Text(label, style = line(16, content, FontWeight.Medium), maxLines = 1, softWrap = false) }
             }
         }
+    }
+    // In the evening the way to close the day is always here, whatever the moment is about (round 47: with
+    // homework as the moment "Hotovo" had its place). Only when it is the button itself, not twice.
+    if (evening && (m !is HomeMoment.Tomorrow || recording != null)) {
+        Spacer(Modifier.height(8.dp))
+        QuietRow(R.drawable.bed_24px, stringResource(R.string.close_title), content) { actions.onSheet(HomeSheet.CloseDay) }
     }
 }
 

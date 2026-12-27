@@ -59,6 +59,21 @@ class HomeScreenshotTest {
         HomeFrame.More(at("2026-11-10T16:20"), light = true, health = HomeHealth(null, 0, onAllow = {}), problem = "Schoolhelp: 403")
     }
 
+    /** Homework is the moment, and the day can still be closed. */
+    @Test
+    fun evening_close() = paparazzi.snapshot { HomeFrame.Home(at("2026-11-10T20:20"), warning = ContextCard.Chats(2)) }
+
+    /** Everything switched on, no link to Abi-Stand yet. */
+    @Test
+    fun more_all() = paparazzi.snapshot {
+        HomeFrame.More(at("2026-11-10T16:20"), parts = HomePart.entries.toSet(), abi = de.mm20.launcher2.schoolbrief.AbiState.NoLink)
+    }
+
+    @Test
+    fun parts() = paparazzi.snapshot {
+        HomeFrame.Theme { androidx.compose.material3.Surface(Modifier.padding(top = 200.dp)) { Box(Modifier.padding(top = 24.dp)) { PartsContent(HomeStore.defaultParts(false)) { _, _ -> } } } }
+    }
+
     @Test
     fun functions() = paparazzi.snapshot {
         HomeFrame.Theme {

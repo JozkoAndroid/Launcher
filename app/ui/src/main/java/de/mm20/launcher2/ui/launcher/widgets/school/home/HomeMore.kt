@@ -59,6 +59,20 @@ import de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitRules
 import de.mm20.launcher2.ui.launcher.widgets.school.schoolAccent
 import de.mm20.launcher2.ui.launcher.widgets.school.schoolContentColor
 import de.mm20.launcher2.ui.launcher.widgets.school.wallpaperShadow
+import androidx.compose.runtime.collectAsState
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.unit.sp
+import de.mm20.launcher2.schoolbrief.AbiRepository
+import de.mm20.launcher2.schoolbrief.AbiRules
+import de.mm20.launcher2.schoolbrief.AbiState
+import de.mm20.launcher2.schoolbrief.BriefLogic
+import de.mm20.launcher2.schoolbrief.Feed
+import de.mm20.launcher2.ui.launcher.widgets.school.pages.Dots
+import de.mm20.launcher2.ui.launcher.widgets.school.pages.goalText
+import de.mm20.launcher2.ui.launcher.widgets.school.pages.problemText
+import de.mm20.launcher2.ui.launcher.widgets.school.updatedTime
+import org.koin.compose.koinInject
+import java.time.OffsetDateTime
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -106,30 +120,41 @@ private fun hasSamsungHealth(context: Context) =
  */
 @Composable
 internal fun HomeMore(
-    chats: List<ChatLine>, health: HomeHealth?, habits: List<Habit>, habitProblem: String?, now: LocalDateTime,
-    onChats: () -> Unit, onHealth: () -> Unit, onHabits: () -> Unit,
+    parts: Set<HomePart>, feed: Feed?, abi: AbiState?, chats: List<ChatLine>, health: HomeHealth?, habits: List<Habit>, habitProblem: String?, now: LocalDateTime,
+    onChats: () -> Unit, onHealth: () -> Unit, onHabits: () -> Unit, onBrief: () -> Unit, onAbi: () -> Unit, onEdit: () -> Unit,
 ) {
     val content = schoolContentColor()
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     val today = now.toLocalDate()
+    fun part(p: HomePart): (@Composable () -> Unit)? = if (p !in parts) null else when (p) {
+        HomePart.Brief -> feed?.let { f -> { DayOverview(f, content, onBrief) } }
+        HomePart.Abi -> abi?.let { a -> { Abi(a, content, onAbi) } }
+        HomePart.Messages -> if (chats.isEmpty()) null else ({ Messages(chats, now, content, onChats) })
+        HomePart.Health -> health?.let { h -> { Health(h, content, onHealth) } }
+        HomePart.Habits -> if (habits.isEmpty()) null else ({ Habits(habits, habitProblem, today, content, onHabits) })
+    }
     CompositionLocalProvider(LocalContentColor provides content) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = if (wide) 32.dp else 16.dp).padding(top = 20.dp, bottom = 24.dp)) {
-            val messages: @Composable () -> Unit = { if (chats.isNotEmpty()) Messages(chats, now, content, onChats) }
-            val body: @Composable () -> Unit = { if (health != null) Health(health, content, onHealth) }
-            val push: @Composable () -> Unit = { if (habits.isNotEmpty()) Habits(habits, habitProblem, today, content, onHabits) }
+        Column(Modifier.fillMaxWidth().padding(horizontal = if (wide) 32.dp else 16.dp).padding(top = 20.dp, bottom = 16.dp)) {
+            val right = if (!wide) emptyList() else listOfNotNull(HomePart.Habits, HomePart.Health.takeIf { HomePart.Abi in parts })
+            val (b, a) = HomePart.entries.partition { it in right }.let { (r, l) -> r.sortedDescending().mapNotNull(::part) to l.mapNotNull(::part) }
+            // One side alone gets the whole width's first half, not a hole next to it.
+            val sides = listOf(a, b).filter { it.isNotEmpty() }
             if (wide) Row(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) { messages(); if (chats.isNotEmpty() && health != null) Spacer(Modifier.height(28.dp)); body() }
+                Column(Modifier.weight(1f)) { Stack(sides.getOrNull(0).orEmpty()) }
                 Spacer(Modifier.width(48.dp))
-                Column(Modifier.weight(1f)) { push() }
-            } else {
-                messages()
-                if (chats.isNotEmpty()) Spacer(Modifier.height(28.dp))
-                body()
-                if (health != null) Spacer(Modifier.height(28.dp))
-                push()
+                Column(Modifier.weight(1f)) { Stack(sides.getOrNull(1).orEmpty()) }
+            } else Stack(a)
+            Box(Modifier.fillMaxWidth().padding(top = if (sides.isEmpty()) 0.dp else 20.dp), contentAlignment = Alignment.Center) {
+                QuietText(stringResource(R.string.parts_edit), content, onEdit)
             }
         }
     }
+}
+
+@Composable
+private fun Stack(parts: List<@Composable () -> Unit>) = parts.forEachIndexed { i, p ->
+    if (i > 0) Spacer(Modifier.height(28.dp))
+    p()
 }
 
 @Composable
@@ -140,10 +165,76 @@ private fun Head(text: String, content: Color, end: @Composable () -> Unit = {})
     }
 }
 
+// ----------------------------------------------------------------------------------- day and Abitur
+
+/** The brief's sentences without its news (no news on home, round 43); a tap opens all of it. */
+@Composable
+internal fun DayOverview(f: Feed, content: Color, onOpen: () -> Unit) {
+    if (f.brief.isBlank()) return
+    val wide = LocalConfiguration.current.screenWidthDp >= 600
+    val stale = BriefLogic.isStale(f, OffsetDateTime.now()) && !LocalInspectionMode.current
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onOpen)) {
+        Head(stringResource(R.string.brief_title), content) {
+            Text(
+                listOfNotNull(stringResource(R.string.school_stale).takeIf { stale }, updatedTime(f)).joinToString(" · "),
+                style = line(14, content), color = content.copy(alpha = 0.78f), maxLines = 1,
+            )
+        }
+        Text(
+            f.brief, style = SchoolFonts.serifDisplay(if (wide) 22 else 20).copy(lineHeight = if (wide) 32.sp else 30.sp, shadow = wallpaperShadow(content)),
+            color = content.copy(alpha = if (stale) 0.78f else 1f), maxLines = if (wide) 6 else 8, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+internal fun homeAbi(): AbiState {
+    val repo: AbiRepository = koinInject()
+    // At most once an hour, the repository sees to that.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { repo.refresh(); onPauseOrDispose {} }
+    return repo.state.collectAsState().value
+}
+
+/** The estimate, how far it is to the next tenth, and the one grade that matters most now. */
+@Composable
+private fun Abi(state: AbiState, content: Color, onOpen: () -> Unit) {
+    val locale = LocalConfiguration.current.locales[0]
+    Head(stringResource(R.string.abi_title), content)
+    val f = when (state) {
+        is AbiState.Loaded -> state.forecast
+        AbiState.NoLink -> { QuietRow(R.drawable.trophy_24px, stringResource(R.string.more_abi_link), content, onOpen); return }
+        AbiState.Loading -> { QuietRow(R.drawable.trophy_24px, stringResource(R.string.abi_loading), content, onOpen); return }
+        is AbiState.Failed -> { QuietRow(R.drawable.trophy_24px, problemText(state.problem), content, onOpen); return }
+    }
+    fun grade(points: Int) = if (points < AbiRules.PassPoints) "-" else String.format(locale, "%.1f", AbiRules.grade(points))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onOpen)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(grade(f.points), style = SchoolFonts.display(72).merge(SchoolTokens.Tabular).copy(shadow = wallpaperShadow(content)), maxLines = 1, softWrap = false)
+            Spacer(Modifier.width(20.dp))
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.abi_points, f.points, f.maxPoints), style = line(17, content, FontWeight.Medium), maxLines = 1)
+                AbiRules.toNext(f.points)?.takeIf { f.points >= AbiRules.PassPoints }?.let {
+                    Text(pluralStringResource(R.plurals.abi_to_next, it, grade(f.points + it), it), style = line(14, content), color = content.copy(alpha = 0.86f), maxLines = 2)
+                }
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        Dots(18, f.points * 18f / f.maxPoints, Modifier.widthIn(max = 420.dp), perRow = 18, color = schoolAccent(content), rest = content.copy(alpha = 0.3f))
+        val goal = remember(f.next) { f.next?.let { AbiRules.goals(it).firstOrNull() } }
+        if (goal != null) Text("${goal.subject.name}: ${goalText(goal)}", style = line(16, content), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+        (state as AbiState.Loaded).problem?.takeIf { it == AbiState.Problem.LinkRejected }?.let {
+            Text(problemText(it), style = line(14, content), color = content.copy(alpha = 0.78f), modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
 // --------------------------------------------------------------------------------------- messages
 
 internal object HomeMoreRules {
     const val MaxChats = 3
+
+    /** Beside the moment on a tablet lying flat, below it on one held upright; elsewhere the brief is further down. */
+    fun briefOnFirstPage(widthDp: Int, minHeight: androidx.compose.ui.unit.Dp) = widthDp >= 1000 || (widthDp >= 600 && minHeight >= 960.dp)
 
     /** Unread ones, then what was written in the last week. */
     fun chats(all: List<ChatLine>, now: LocalDateTime): List<ChatLine> =

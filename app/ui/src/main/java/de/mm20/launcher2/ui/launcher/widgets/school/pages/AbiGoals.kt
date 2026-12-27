@@ -66,10 +66,9 @@ internal fun AbiGoals(next: AbiNext?, today: LocalDate, first: String? = null) {
     if (more > 0) TextButton(onClick = { all = !all }) { Text(if (all) stringResource(R.string.fn_less) else stringResource(R.string.home_more, more)) }
 }
 
+/** What the next grade has to be, in one sentence. */
 @Composable
-private fun Goal(g: AbiGoal, onClick: () -> Unit) {
-    val s = g.subject
-    val where = s.now?.let { stringResource(R.string.abi_next_now, s.term, it) } ?: stringResource(R.string.abi_next_new, s.term)
+internal fun goalText(g: AbiGoal): String {
     // "Na 5 treba aspoň 3, na 8 aspoň 9": passing first, then the next better half-year.
     val pass = when {
         g.pass == null -> stringResource(R.string.abi_next_pass_no)
@@ -77,7 +76,14 @@ private fun Goal(g: AbiGoal, onClick: () -> Unit) {
         else -> null
     }
     val up = g.up?.takeIf { !g.passFirst }?.let { stringResource(if (pass == null) R.string.abi_next_need else R.string.abi_next_need_also, g.upTo ?: 0, it) }
-    val line = listOfNotNull(pass, up).joinToString(", ").ifEmpty { stringResource(R.string.abi_next_top) }
+    return listOfNotNull(pass, up).joinToString(", ").ifEmpty { stringResource(R.string.abi_next_top) }
+}
+
+@Composable
+private fun Goal(g: AbiGoal, onClick: () -> Unit) {
+    val s = g.subject
+    val where = s.now?.let { stringResource(R.string.abi_next_now, s.term, it) } ?: stringResource(R.string.abi_next_new, s.term)
+    val line = goalText(g)
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = onClick).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(s.name, style = MaterialTheme.typography.titleMedium)

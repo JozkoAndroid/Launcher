@@ -141,7 +141,7 @@ private fun Part(name: String, points: Int, max: Int) {
 }
 
 @Composable
-private fun problemText(p: AbiState.Problem) = stringResource(
+internal fun problemText(p: AbiState.Problem) = stringResource(
     when (p) {
         AbiState.Problem.Offline -> R.string.abi_offline
         AbiState.Problem.LinkRejected -> R.string.abi_rejected

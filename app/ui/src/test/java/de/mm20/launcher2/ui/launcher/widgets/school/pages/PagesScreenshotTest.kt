@@ -67,6 +67,8 @@ internal object PagesFrame {
             de.mm20.launcher2.schoolbrief.AbiNext.Subject(name, "11.I", now, listOf(de.mm20.launcher2.schoolbrief.AbiNext.Kind("Klausur", rows.map { (r, t, e) -> de.mm20.launcher2.schoolbrief.AbiNext.Row(r.first, r.last, t, e, 2.0) })))
         }, 654, "2026-11-10T12:00:00Z",
     )
+    /** The forecast with its goals, for home. */
+    val abi get() = AbiState.Loaded(forecast.copy(next = next))
     @Composable fun Abi(state: AbiState = AbiState.Loaded(forecast), light: Boolean = false) = Page(light) { AbiContent(state, HomeFrame.day) }
     @Composable fun Meeting(docs: List<Doc>, light: Boolean = false) = Page(light) {
         val d = BriefLogic.visibleTasks(

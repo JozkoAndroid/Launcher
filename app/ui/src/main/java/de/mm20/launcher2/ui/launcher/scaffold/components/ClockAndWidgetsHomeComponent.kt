@@ -300,7 +300,7 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                 }
             }
         }
-        if (menu) HomeMenu(onDismiss = { menu = false })
+        if (menu) HomeMenu(onParts = { sheets.open = HomeSheet.Parts }, onDismiss = { menu = false })
         HomeSheetHost(sheets)
         // Round 37: the scaffold's gesture lock follows edit mode, also after the launcher is recreated, and is
         // released when this page leaves the screen (a lock left behind froze every gesture until a restart).

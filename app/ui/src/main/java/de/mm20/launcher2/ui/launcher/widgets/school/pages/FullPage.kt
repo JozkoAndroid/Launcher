@@ -264,8 +264,7 @@ internal fun MinuteDots(minutes: Int, gone: Float) = if (minutes <= 60) Dots(min
 
 /** One dot per minute or per step, [done] of them (a part counts) in [color]; the launcher's motif for time. */
 @Composable
-internal fun Dots(count: Int, done: Float, modifier: Modifier = Modifier, perRow: Int = 15, color: Color = MaterialTheme.colorScheme.primary) {
-    val rest = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f)
+internal fun Dots(count: Int, done: Float, modifier: Modifier = Modifier, perRow: Int = 15, color: Color = MaterialTheme.colorScheme.primary, rest: Color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.34f)) {
     val rows = (count + perRow - 1) / perRow
     androidx.compose.foundation.Canvas(modifier.fillMaxWidth().height((rows * 24).dp)) {
         val r = 6.dp.toPx()
