@@ -319,13 +319,13 @@ Why this launcher exists, in the user's words and ours: everything a student nee
 app, chats, limits, notes). Home answers one question, "what now?", makes the next right thing one tap, and keeps
 the rest findable without hunting. Judge every addition by that.
 
-- **Home** (`widgets/school/home/HomeScreen.kt`), drawn on the wallpaper, no cards: date and weather, day line, the
+- **Home** (`widgets/school/home/HomeScreen.kt`), drawn on the wallpaper, no cards: date and weather, what is new, the
   moment (small line, large title, one filled button), up to 3 tasks, habits, first headline (opens the brief), music
   while playing, 4 folders. It lives inside `ClockAndWidgetsHomeComponent`; the old blocks stay stored and come back
   with Settings > Škola > Nový domov. `ForkSetup` v19 switches it on once.
 - **Rules** (`HomeRules.kt`, pure, tested): lesson during school; then work due by tomorrow, a test this week, the next
   work; on free days the weakest open habit first; from 21:00 tomorrow's first lesson if nothing is due.
-- **Warnings** take the date's line, one at a time, closed with X: Instagram from the limit (setting, default 30 min,
+- **Warnings** (what is new) under the date (until round 46 in its place), one at a time, closed with X: Instagram from the limit (setting, default 30 min,
   again at each further limit), data from 80 % (again every 10 %), lunch 10:00 to 13:30, birthdays, messages, steps
   from 18:00. A new kind goes into `HomeRules.warningKey`.
 - **Apps and functions in one place** (user: "Všetko" cramped and unclear): the handle above the dock says "Aplikácie a
@@ -519,3 +519,17 @@ run the tests, then ask me for the device results of section 7 before changing g
 - All calls checked against the live schemas on 27 December 2026. One more mismatch fixed: `calendar.add_private` titles are at most 120 characters.
 - Not confirmed yet: the notes in the real account (only read, never written, from the session).
 - For the TV: tomorrow's bag and the steps of the last 6 days in "TV dáta", offered every minute while home is visible (bag after 2 minutes, the rest after 30).
+
+## Round 46: home scrolls on purpose, reminder per habit
+
+- **Day line removed** (user: the time already says whether it is morning). Its place belongs to the warning pill, which no longer hides date and weather and takes no room
+  when there is nothing.
+- **`HomeMore`** below the first page: Schoolhelp messages (unread, else the last week, at most 3), health (steps with 7 bars, sleep, workouts), habits (days in a row, last 7
+  days, `HabitRules.push` = one true sentence about the next tick). Parts without data are left out. No filled button there: the first page stays the answer to "what now?".
+- Messages come from the `talk.list` call that already ran every 2 minutes (`ChatParser`, `BriefRepository.chats`), in memory only. Connection code untouched.
+- Health permissions are asked for from home once (`HomeStore.healthAsked`), only with Samsung Health installed. Workouts leave out walks.
+- **Gestures**: a swipe up on the page scrolls first; at the end the next swipe opens the apps, never the same one (`endsHere`). On the dock and the handle a swipe up always
+  opens them. Leaving home or pressing the home button goes back to the first page.
+- **Evening reminder per habit** (`HabitReminder.Settings.ids`, `remind_ids`; null = all, the old single switch), one time for all, per device, not in the synced note.
+- On 27 December 2026 the real account still had no Fach "Návyky": the sync of round 45 is not confirmed. The reason, if Schoolhelp refuses, is now also on home under the habits.
+- Not on a device yet: the scrolling with the gestures, Health Connect's dialog from home, the reminder.

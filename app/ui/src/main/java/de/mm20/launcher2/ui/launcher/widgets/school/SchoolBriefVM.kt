@@ -21,6 +21,7 @@ class SchoolBriefVM : ViewModel(), KoinComponent {
     val feed: Flow<Feed?> = repository.feed
     val status: StateFlow<BriefStatus> = repository.status
     val hasGeminiKey: StateFlow<Boolean> = repository.hasGeminiKey
+    val chats: StateFlow<List<de.mm20.launcher2.schoolbrief.ChatLine>> = repository.chats
     val pendingChanges: StateFlow<Int> = repository.pendingChanges
     val lastContact: StateFlow<Long> = repository.lastContact
     val lastProblem: StateFlow<String?> = repository.lastProblem

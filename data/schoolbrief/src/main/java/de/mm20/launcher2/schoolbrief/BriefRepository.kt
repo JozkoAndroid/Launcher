@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.flowOf
 const val SyncWorking = "…"
 const val SyncDone = "✓"
 
+/** A Schoolhelp chat with its last message, for the home screen. Kept in memory only, never written down. */
+data class ChatLine(val title: String, val from: String?, val text: String, val at: java.time.LocalDateTime?, val unread: Int)
+
 data class Recording(val subject: String, val paused: Boolean, val seconds: Long)
 
 /**
@@ -93,6 +96,9 @@ interface BriefRepository {
 
     /** Unread messages in Schoolhelp chats (not muted); checked with the recording. */
     val unreadChats: StateFlow<Int>
+
+    /** The chats that are not muted: unread first, then the newest; read together with [unreadChats]. */
+    val chats: StateFlow<List<ChatLine>> get() = MutableStateFlow(emptyList())
 
     /** Schoolhelp's Heute (plan steps and personal tasks); refreshed by [refreshToday]. */
     val today: StateFlow<TodayData?> get() = MutableStateFlow(null)

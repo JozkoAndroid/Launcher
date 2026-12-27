@@ -4,8 +4,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -44,9 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
@@ -117,7 +112,7 @@ private const val StudyMinutes = 20
  * The new home (round 40). It answers one question, "what now?", and keeps the rest one tap away: the
  * moment with its one action, what is due, today's habits, the folders (news: round 43, only in Prehľad). Everything else is
  * behind the handle above the dock. Drawn on the wallpaper, no cards. Fits without scrolling on the phones
- * it is made for; [minHeight] spreads it over the page.
+ * it is made for; [minHeight] spreads it over the page. Scrolling down shows [HomeMore] (round 46).
  */
 @Composable
 fun HomeScreen(minHeight: Dp, onPage: (SchoolPage) -> Unit) {
@@ -182,6 +177,12 @@ fun HomeScreen(minHeight: Dp, onPage: (SchoolPage) -> Unit) {
             onCloseWarning = { HomeStore.close(context, it) },
         ),
     )
+    val chats by vm.chats.collectAsState()
+    HomeMore(
+        chats = if (status == BriefStatus.NeedsLogin) emptyList() else chats, health = homeHealth(cards, now.toLocalDate(), ctxVm::refresh),
+        habits = list, habitProblem = HabitSync.lastProblem.collectAsState().value, now = now,
+        onChats = { Links.openSchoolhelp(context) }, onHealth = { ctxVm.open(ContextCard.Steps(0, 0)) }, onHabits = { sheets.open = HomeSheet.Habits },
+    )
     HomeSheetHost(sheets)
 }
 
@@ -227,8 +228,9 @@ internal fun HomeContent(
     // Three tasks side by side only where a title fits in a third; the open Fold keeps the list.
     val columns = LocalConfiguration.current.screenWidthDp >= 1000
     val moment = feed?.let { HomeRules.moment(it, now, habits) }
-    // The task that is the moment is not listed again below. With less room (button navigation, music) two rows.
-    val room = if (!wide && minHeight < (if (music != null) 715.dp else 666.dp)) HomeRules.MaxTasks - 1 else HomeRules.MaxTasks
+    // The task that is the moment is not listed again below. With less room (button navigation, music, news) two rows.
+    val needed = 634.dp + (if (music != null) 49.dp else 0.dp) + (if (warning != null) 64.dp else 0.dp)
+    val room = if (!wide && minHeight < needed) HomeRules.MaxTasks - 1 else HomeRules.MaxTasks
     // Undo for a few seconds after a tick, in the tasks' header: nothing moves twice.
     var undo by remember { mutableStateOf<SchoolTask?>(null) }
     LaunchedEffect(undo) { if (undo != null) { kotlinx.coroutines.delay(6_000); undo = null } }
@@ -239,10 +241,10 @@ internal fun HomeContent(
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             Column {
-                TopLine(warning, settings, now, dateLine, actions)
-                Spacer(Modifier.height(if (wide) 10.dp else 4.dp))
-                DayLine(HomeRules.dayParts(feed, now), content)
-                Spacer(Modifier.height(if (wide) 28.dp else 18.dp))
+                // The date part brings its own 8dp inset: pull it back to the page's edge.
+                Box(Modifier.fillMaxWidth().height(58.dp).offset(x = (-8).dp), contentAlignment = Alignment.CenterStart) { dateLine() }
+                News(warning, settings, now, actions)
+                Spacer(Modifier.height(if (wide) 24.dp else 18.dp))
                 if (feed != null && moment != null) {
                     RegisterSubjects(feed)
                     Moment(moment, recording, today, now.toLocalTime().let { it >= CloseRules.From || it.hour < 4 }, wide, content, actions, done)
@@ -274,39 +276,42 @@ internal fun HomeContent(
 }
 
 @Composable
-private fun Hairline(content: Color) =
+internal fun Hairline(content: Color) =
     Box(Modifier.fillMaxWidth().height(1.dp).background(content.copy(alpha = 0.18f)))
 
 @Composable
-private fun line(size: Int, content: Color, weight: FontWeight = FontWeight.Normal): TextStyle =
+internal fun line(size: Int, content: Color, weight: FontWeight = FontWeight.Normal): TextStyle =
     MaterialTheme.typography.bodyLarge.merge(SchoolTokens.Tabular).copy(fontSize = size.sp, fontWeight = weight, shadow = wallpaperShadow(content))
 
-// --------------------------------------------------------------------------------- date or warning
+// --------------------------------------------------------------------------------------- what is new
 
-/** The date and the weather; a warning takes this line while it lasts, so nothing below moves. */
+/**
+ * Under the date, only while there is something: messages, data, lunch, a birthday, steps in the evening
+ * (round 46, user: the line with the parts of the day said nothing the clock does not; "the dynamic widget is
+ * quite good"). Until then it took the date's place. It opens and closes its own room.
+ */
 @Composable
-private fun TopLine(warning: Pair<ContextCard, String>?, settings: ContextSettings, now: LocalDateTime, dateLine: @Composable () -> Unit, actions: HomeActions) {
+private fun News(warning: Pair<ContextCard, String>?, settings: ContextSettings, now: LocalDateTime, actions: HomeActions) {
     val calm = reducedMotion()
     AnimatedContent(
         warning,
         contentKey = { it?.second },
         transitionSpec = {
-            if (calm) fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-            else (slideInVertically(tween(320, easing = SchoolTokens.EnterEasing)) { -it } + fadeIn(tween(200))) togetherWith
-                (slideOutVertically(tween(220)) { -it } + fadeOut(tween(160)))
+            val t = if (calm) 0 else 220
+            (fadeIn(tween(t, delayMillis = t / 3)) togetherWith fadeOut(tween(t / 2))).using(
+                androidx.compose.animation.SizeTransform(clip = false) { _, _ -> tween(if (calm) 0 else 320, easing = SchoolTokens.EnterEasing) }
+            )
         },
-        modifier = Modifier.fillMaxWidth().height(58.dp),
-        contentAlignment = Alignment.CenterStart,
-        label = "top",
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.TopStart,
+        label = "news",
     ) { w ->
-        Box(Modifier.fillMaxWidth().height(60.dp), contentAlignment = Alignment.CenterStart) {
-            // The date part brings its own 8dp inset: pull it back to the page's edge.
-            if (w == null) Box(Modifier.offset(x = (-8).dp)) { dateLine() }
-            else WarningPill(w.first, settings, now, onOpen = { actions.onOpenCard(w.first) }, onClose = { actions.onCloseWarning(w.second) })
+        if (w == null) Spacer(Modifier.fillMaxWidth())
+        else Box(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            WarningPill(w.first, settings, now, onOpen = { actions.onOpenCard(w.first) }, onClose = { actions.onCloseWarning(w.second) })
         }
     }
 }
-
 
 @Composable
 private fun WarningPill(c: ContextCard, s: ContextSettings, now: LocalDateTime, onOpen: () -> Unit, onClose: () -> Unit) {
@@ -346,48 +351,10 @@ private fun warningText(c: ContextCard, s: ContextSettings): Triple<Int, String,
         is ContextCard.Lunch -> Triple(R.drawable.restaurant_24px, stringResource(R.string.context_lunch, c.text), stringResource(R.string.warn_today))
         is ContextCard.Birthday -> Triple(R.drawable.cake_24px, c.name, stringResource(R.string.warn_birthday))
         is ContextCard.NameDay -> Triple(R.drawable.celebration_24px, c.contactName ?: c.names.joinToString(", "), stringResource(R.string.warn_nameday))
-        is ContextCard.Chats -> Triple(R.drawable.chat_24px, androidx.compose.ui.res.pluralStringResource(R.plurals.context_chats, c.unread, c.unread), stringResource(R.string.fn_schoolhelp))
+        is ContextCard.Chats -> Triple(R.drawable.chat_24px, androidx.compose.ui.res.pluralStringResource(R.plurals.more_new_messages, c.unread, c.unread), stringResource(R.string.fn_schoolhelp))
         is ContextCard.Steps -> Triple(R.drawable.directions_walk_24px, stringResource(R.string.warn_steps, nf.format(c.goal - c.steps)), stringResource(R.string.warn_steps_sub, nf.format(c.steps), nf.format(c.goal)))
         is ContextCard.TestSoon -> Triple(R.drawable.history_edu_24px, c.title, c.subject)
         is ContextCard.Music -> Triple(R.drawable.music_note_24px, c.title, c.artist.orEmpty())
-    }
-}
-
-// ---------------------------------------------------------------------------------------- day line
-
-/** Where the day stands: the current part fills with the accent, the only accent on the page. */
-@Composable
-private fun DayLine(parts: List<DayPart>, content: Color) {
-    val accent = schoolAccent(content)
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        for (p in parts) {
-            Column(Modifier.weight(1f)) {
-                Box(
-                    Modifier.fillMaxWidth().height(4.dp).drawBehind {
-                        val r = CornerRadius(size.height / 2)
-                        drawRoundRect(content.copy(alpha = 0.24f), cornerRadius = r)
-                        if (p.fill > 0f) drawRoundRect(
-                            if (p.current) accent else content.copy(alpha = 0.6f),
-                            size = Size((size.width * p.fill).coerceAtLeast(size.height), size.height), cornerRadius = r,
-                        )
-                    }
-                )
-                Spacer(Modifier.height(7.dp))
-                Text(
-                    stringResource(
-                        when (p.name) {
-                            DayPart.Name.Morning -> R.string.part_morning
-                            DayPart.Name.School -> R.string.part_school
-                            DayPart.Name.Afternoon -> R.string.part_afternoon
-                            DayPart.Name.Day -> R.string.part_day
-                            DayPart.Name.Evening -> R.string.part_evening
-                        }
-                    ),
-                    style = line(13, content, if (p.current) FontWeight.SemiBold else FontWeight.Normal),
-                    color = if (p.current) content else content.copy(alpha = 0.72f), maxLines = 1,
-                )
-            }
-        }
     }
 }
 
@@ -548,7 +515,7 @@ private fun Tasks(
 }
 
 @Composable
-private fun QuietText(label: String, content: Color, onClick: () -> Unit) {
+internal fun QuietText(label: String, content: Color, onClick: () -> Unit) {
     Box(
         Modifier.heightIn(min = 48.dp).clip(CircleShape).clickable(role = Role.Button, onClick = onClick).padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center,
@@ -629,7 +596,7 @@ private fun RowScope.Cell(label: String, content: Color, onLabel: () -> Unit, ke
 // --------------------------------------------------------------------------------- music
 
 @Composable
-private fun QuietRow(icon: Int, text: String, content: Color, onClick: () -> Unit) {
+internal fun QuietRow(icon: Int, text: String, content: Color, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,

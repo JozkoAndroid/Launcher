@@ -76,19 +76,6 @@ class HomeRulesTest {
     }
 
     @Test
-    fun theDayLine() {
-        fun current(t: String, d: LocalDate = day) = HomeRules.dayParts(feed(), at(t, d)).single { it.current }
-        assertEquals(DayPart.Name.Morning, current("03:00").name)
-        assertEquals(DayPart.Name.Morning, current("07:59").name)
-        assertEquals(DayPart.Name.School, current("08:00").name)
-        assertEquals(DayPart.Name.Afternoon, current("15:35").name)
-        assertEquals(DayPart.Name.Evening, current("23:59").name)
-        assertEquals(0.5f, current("08:30", day.plusDays(4)).fill, 0.01f)
-        assertEquals(DayPart.Name.Day, current("13:00", day.plusDays(4)).name)
-        assertEquals(3, HomeRules.dayParts(null, at("13:00")).size)
-    }
-
-    @Test
     fun titlesDropTheSubjectTheLineAboveSays() {
         assertEquals("Arbeitsblatt 2", HomeRules.shortTitle(task(SchoolTask.Homework, "Mathe: Arbeitsblatt 2", day)))
         assertEquals("Mathematik lernen", HomeRules.shortTitle(task(SchoolTask.Homework, "Mathematik lernen", day)))
@@ -190,5 +177,20 @@ class HomeRulesTest {
         val v = TvSnapshot.values(listOf(ContextCard.Steps(3120, 8000)), day)!!
         assertEquals("[7400,null,9100]", TvSnapshot.withDays(v, listOf(7400, null, 9100))["steps"]!!.jsonObject["days"].toString())
         assertEquals(v, TvSnapshot.withDays(v, listOf(null, null)))
+    }
+
+    @Test
+    fun messagesOfTheWeekAndEveryUnreadOne() {
+        val now = at("16:00")
+        fun c(title: String, days: Long, unread: Int = 0) = de.mm20.launcher2.schoolbrief.ChatLine(title, "Anna", "ahoj", now.minusDays(days), unread)
+        assertEquals(listOf("a", "b"), HomeMoreRules.chats(listOf(c("a", 20, 1), c("b", 2), c("old", 8)), now).map { it.title })
+        assertEquals("Anna: ahoj", HomeMoreRules.snippet(c("Trieda", 0)))
+        assertEquals("ahoj", HomeMoreRules.snippet(c("Anna", 0)))
+    }
+
+    @Test
+    fun aDayWithoutStepsIsNotADayWithZero() {
+        assertEquals(listOf(null, 0.4f, 0f), HomeMoreRules.bars(listOf(null, 5_000, 0), 10_000))
+        assertEquals(1f, HomeMoreRules.bars(listOf(20_000), 10_000).single())
     }
 }

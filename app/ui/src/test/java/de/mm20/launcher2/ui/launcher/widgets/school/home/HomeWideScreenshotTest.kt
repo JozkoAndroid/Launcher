@@ -19,6 +19,9 @@ class HomeTabletScreenshotTest {
     val paparazzi = wide(2560, 1600, com.android.resources.ScreenOrientation.LANDSCAPE)
 
     @Test
+    fun more() = paparazzi.snapshot { HomeFrame.More(LocalDateTime.parse("2026-11-10T16:20")) }
+
+    @Test
     fun tablet() = paparazzi.snapshot { HomeFrame.Home(LocalDateTime.parse("2026-11-10T16:20"), dock = 7) }
 }
 
@@ -26,6 +29,9 @@ class HomeTabletScreenshotTest {
 class HomeFoldScreenshotTest {
     @get:Rule
     val paparazzi = wide(1550, 1860, com.android.resources.ScreenOrientation.PORTRAIT)
+
+    @Test
+    fun more() = paparazzi.snapshot { HomeFrame.More(LocalDateTime.parse("2026-11-10T16:20")) }
 
     @Test
     fun fold() = paparazzi.snapshot { HomeFrame.Home(LocalDateTime.parse("2026-11-10T16:20"), dock = 7) }

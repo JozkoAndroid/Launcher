@@ -15,8 +15,8 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 
 /**
- * The evening nudge (round 37, opt-in in the habits view): at the chosen time, if habits of today are
- * still open, one quiet notification names them, with a tick button for each (up to three). Nothing when
+ * The evening nudge (round 37, opt-in in the habits view; since round 46 per habit, one time for all): at the
+ * chosen time, if habits of today that asked for it are still open, one quiet notification names them, with a tick button for each (up to three). Nothing when
  * everything is done or nothing is planned. Rescheduled every day and whenever the launcher starts (an
  * alarm does not survive a reboot; the launcher, being home, starts right after one).
  */
@@ -30,18 +30,33 @@ object HabitReminder {
     /** Times the user can pick, in minutes after midnight. */
     val Times = listOf(19 * 60, 20 * 60, 20 * 60 + 30, 21 * 60, 21 * 60 + 30, 22 * 60)
 
-    /** (on, minutes after midnight) for the UI. */
-    val settings = MutableStateFlow(false to 20 * 60 + 30)
+    /** [ids] = the habits to remind of; null = all of them (the one switch of rounds 37 to 45, until one is changed). */
+    data class Settings(val ids: Set<String>? = emptySet(), val minutes: Int = 20 * 60 + 30) {
+        val any get() = ids == null || ids.isNotEmpty()
+        fun isOn(id: String) = ids == null || id in ids
+
+        /** One habit on or off; [all] = every habit there is, for the first change after the one switch. */
+        fun with(id: String, on: Boolean, all: Collection<String>) = copy(ids = (ids ?: all.toSet()).let { if (on) it + id else it - id })
+
+        /** Habits that got the other device's id ([HabitSyncData.adopt]) keep their reminder. */
+        fun renamed(ids: Map<String, String>) = copy(ids = this.ids?.map { ids[it] ?: it }?.toSet())
+    }
+
+    val settings = MutableStateFlow(Settings())
 
     fun load(context: Context) {
         val p = context.getSharedPreferences(Prefs, Context.MODE_PRIVATE)
-        settings.value = p.getBoolean("remind", false) to p.getInt("remind_at", 20 * 60 + 30)
+        // "remind" is the one switch of before; on without a list means every habit.
+        val ids = p.getStringSet("remind_ids", null)?.toSet() ?: if (p.getBoolean("remind", false)) null else emptySet()
+        settings.value = Settings(ids, p.getInt("remind_at", 20 * 60 + 30))
     }
 
-    fun set(context: Context, on: Boolean, minutes: Int) {
-        context.getSharedPreferences(Prefs, Context.MODE_PRIVATE).edit().putBoolean("remind", on).putInt("remind_at", minutes).apply()
-        settings.value = on to minutes
+    fun set(context: Context, s: Settings) {
+        context.getSharedPreferences(Prefs, Context.MODE_PRIVATE).edit()
+            .putBoolean("remind", s.any).putStringSet("remind_ids", s.ids).putInt("remind_at", s.minutes).apply()
+        settings.value = s
         schedule(context)
+        refreshIfShown(context)
     }
 
     /** The next alarm, or none when off. Inexact on purpose: a nudge, not an appointment. */
@@ -49,8 +64,8 @@ object HabitReminder {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val pi = alarm(context)
         am.cancel(pi)
-        val (on, minutes) = settings.value
-        if (!on) return
+        val minutes = settings.value.minutes
+        if (!settings.value.any) return
         val now = LocalDateTime.now()
         var at = now.toLocalDate().atStartOfDay().plusMinutes(minutes.toLong())
         if (!at.isAfter(now)) at = at.plusDays(1)
@@ -62,7 +77,7 @@ object HabitReminder {
     internal fun notifyOpen(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         val today = LocalDate.now()
-        val open = HabitRules.forDay(HabitStore.habits.value, today).filter { today !in it.done }
+        val open = HabitRules.forDay(HabitStore.habits.value, today).filter { today !in it.done && settings.value.isOn(it.id) }
         if (open.isEmpty()) { nm.cancel(NotificationId); return }
         nm.createNotificationChannel(NotificationChannel(Channel, context.getString(R.string.habits_channel), NotificationManager.IMPORTANCE_DEFAULT))
         val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {

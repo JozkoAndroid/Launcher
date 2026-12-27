@@ -104,7 +104,10 @@ object HabitStore {
     @Synchronized
     internal fun adopt(remote: HabitState) {
         val s = HabitSyncData.adopt(state.value, remote)
-        if (s != state.value) save(s)
+        if (s == state.value) return
+        val renamed = state.value.habits.zip(s.habits).filter { (a, b) -> a.id != b.id }.associate { (a, b) -> a.id to b.id }
+        save(s)
+        context?.let { HabitReminder.set(it, HabitReminder.settings.value.renamed(renamed)) }
     }
 
     private fun now() = System.currentTimeMillis()

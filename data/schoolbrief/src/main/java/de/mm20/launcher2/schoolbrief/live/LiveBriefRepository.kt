@@ -58,6 +58,7 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
 
     override val recording = MutableStateFlow<de.mm20.launcher2.schoolbrief.Recording?>(null)
     override val unreadChats = MutableStateFlow(0)
+    override val chats = MutableStateFlow<List<de.mm20.launcher2.schoolbrief.ChatLine>>(emptyList())
     private var recordingJob: Job? = null
     private var lastRecordingCheck = 0L
 
@@ -106,11 +107,9 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
 
     private suspend fun readUnreadChats() {
         runCatching { mcp.appCall("talk.list", buildJsonObject { put("limit", 30) }) }.onSuccess { r ->
-            val chats = ((r["result"] as? JsonObject) ?: r)["chats"]?.jsonArray ?: return@onSuccess
-            unreadChats.value = chats.sumOf { c ->
-                val o = c.jsonObject
-                if (o["muted"]?.jsonPrimitive?.booleanOrNull == true) 0 else (o["unread"]?.jsonPrimitive?.intOrNull ?: 0)
-            }
+            val list = ChatParser.parse(r) ?: return@onSuccess
+            chats.value = list
+            unreadChats.value = list.sumOf { it.unread }
         }
     }
 

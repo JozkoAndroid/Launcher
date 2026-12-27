@@ -1,5 +1,16 @@
 package de.mm20.launcher2.ui.launcher.scaffold.components
 
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import de.mm20.launcher2.ui.launcher.widgets.school.pillLeaving
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -84,8 +95,11 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
         !scrollState.canScrollBackward
     }
 
+    /** The new home: swiping up on the dock or the handle opens the apps, however far the page is scrolled. */
+    private var newHomeShown by mutableStateOf(false)
+
     override val isAtBottom: State<Boolean?> = derivedStateOf {
-        !scrollState.canScrollForward || scrollState.value == 0
+        newHomeShown || !scrollState.canScrollForward || scrollState.value == 0
     }
 
     override val drawBackground: Boolean = false
@@ -116,7 +130,22 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
         var menu by remember { mutableStateOf(false) }
         val sheets = rememberHomeSheets()
         // The new home has no edit mode: switched on from the edit bar's settings, it must not stay locked.
-        LaunchedEffect(isNew) { if (isNew) editMode = false }
+        LaunchedEffect(isNew) { newHomeShown = isNew; if (isNew) editMode = false }
+        // Round 46: home scrolls on purpose now. The swipe that scrolled must not also open the apps (or what a
+        // swipe down opens) when it reaches the end; the next one does.
+        val endsHere = remember {
+            object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+                var scrolled = false
+                override fun onPostScroll(consumed: Offset, available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                    if (consumed.y != 0f) scrolled = true
+                    return if (scrolled) available.copy(x = 0f) else Offset.Zero
+                }
+            }
+        }
+        // The home button at home goes back to the first page.
+        LaunchedEffect(isNew) {
+            if (isNew) de.mm20.launcher2.ui.launcher.widgets.school.pages.PageVeil.home.collect { launch { scrollState.animateScrollTo(0) } }
+        }
         // The floating column's height (handle, dock, focus pill), so the page ends above it.
         var barPx by remember { mutableIntStateOf(0) }
         val go: (SchoolPage) -> Unit = { page -> scope.launch { state.open(page, context) } }
@@ -148,6 +177,25 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                     }
                     // Round 40: the page ends above the handle, so on a low screen nothing scrolls under its text.
                     .then(if (isNew) Modifier.padding(bottom = barPx.toDp()) else Modifier)
+                    .then(
+                        if (!isNew) Modifier else Modifier
+                            .pointerInput(Unit) {
+                                awaitEachGesture { awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial); endsHere.scrolled = false }
+                            }
+                            .nestedScroll(endsHere)
+                            // While scrolled, the text fades out above the handle instead of being cut.
+                            .graphicsLayer { compositingStrategy = if (scrollState.value > 0) CompositingStrategy.Offscreen else CompositingStrategy.Auto }
+                            .drawWithContent {
+                                drawContent()
+                                if (scrollState.value > 0 && scrollState.canScrollForward) {
+                                    val h = 32.dp.toPx()
+                                    drawRect(
+                                        Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - h, endY = size.height),
+                                        topLeft = Offset(0f, size.height - h), size = Size(size.width, h), blendMode = BlendMode.DstIn,
+                                    )
+                                }
+                            }
+                    )
                     .verticalScroll(scrollState, enabled = !state.isDragged)
                     .padding(horizontal = 8.dp)
                     .padding(top = topPadding)
@@ -198,7 +246,12 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
         LaunchedEffect(lifecycle) {
             lifecycle.currentStateFlow.collect { st ->
                 when (st) {
-                    androidx.lifecycle.Lifecycle.State.CREATED -> enter.snapTo(0f)
+                    // Coming back always starts at "what now?", not where the page was left.
+                    androidx.lifecycle.Lifecycle.State.CREATED -> {
+                        enter.snapTo(0f)
+                        // On its own: a finger on the page cancels it, and that must not end this loop (home would stay dim).
+                        if (newHomeShown) launch { scrollState.scrollTo(0) }
+                    }
                     androidx.lifecycle.Lifecycle.State.STARTED, androidx.lifecycle.Lifecycle.State.RESUMED ->
                         if (enter.value < 1f) enter.animateTo(1f, androidx.compose.animation.core.tween(260, easing = de.mm20.launcher2.ui.launcher.widgets.school.SchoolTokens.EnterEasing))
                     else -> {}

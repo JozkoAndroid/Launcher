@@ -1334,8 +1334,8 @@
         <item quantity="other">%d days</item>
     </plurals>
     <string name="habits_channel">Habits</string>
-    <string name="habits_reminder">Evening reminder</string>
-    <string name="habits_reminder_at">at %1$s, if anything is left · tap for another time</string>
+    <string name="habits_reminder">Evening reminder: %1$s</string>
+    <string name="habits_reminder_at">at %1$s, if it is not done yet · tap for another time</string>
     <plurals name="habits_reminder_title">
         <item quantity="one">%d habit left today</item>
         <item quantity="other">%d habits left today</item>
@@ -1543,11 +1543,6 @@
     <string name="home_habits_rest">%1$d of %2$d</string>
     <string name="home_pause">Pause music</string>
     <string name="home_play">Play music</string>
-    <string name="part_morning">Morning</string>
-    <string name="part_school">School</string>
-    <string name="part_afternoon">After school</string>
-    <string name="part_day">Day</string>
-    <string name="part_evening">Evening</string>
     <string name="moment_lesson_until">%1$s until %2$s</string>
     <string name="moment_then">then %1$s</string>
     <string name="moment_next_at">Next at %1$s</string>
@@ -1667,4 +1662,28 @@
     <string name="abi_next_pass_no">One grade is not enough for 5</string>
     <string name="abi_next_top">One grade cannot raise it</string>
     <string name="habits_sync_failed">Habits were not saved to Schoolhelp: %1$s</string>
+    <!-- Round 46: below the first page of home -->
+    <string name="more_messages">Messages</string>
+    <plurals name="more_new_messages">
+        <item quantity="one">%d new message</item>
+        <item quantity="other">%d new messages</item>
+    </plurals>
+    <string name="more_no_messages">No new messages</string>
+    <string name="more_health">Health</string>
+    <string name="more_steps_of">of %1$s steps</string>
+    <string name="more_sleep">Slept %1$d h %2$d min</string>
+    <plurals name="more_workouts">
+        <item quantity="one">%d workout in 7 days</item>
+        <item quantity="other">%d workouts in 7 days</item>
+    </plurals>
+    <string name="more_allow_all">Show steps, sleep and workouts</string>
+    <string name="more_allow_steps">Add steps</string>
+    <string name="more_allow_sleep">Add sleep</string>
+    <string name="push_start">Today can be the first day.</string>
+    <string name="push_again">Your best is %1$d in a row. Today you start again.</string>
+    <string name="push_today">Today makes it %1$d in a row.</string>
+    <string name="push_record">Today makes it %1$d in a row, a new record.</string>
+    <string name="push_next">%1$d more and it is %2$d in a row.</string>
+    <string name="push_past">%1$d in a row, more than any goal.</string>
+    <string name="push_rest">Nothing planned today.</string>
 </resources>

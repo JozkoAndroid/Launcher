@@ -28,6 +28,10 @@ object HomeStore {
         newHome.value = on
     }
 
+    /** Home asks for the health permissions once; later they are in the settings. */
+    fun healthAsked(context: Context) = prefs(context).getBoolean("health_asked", false)
+    fun setHealthAsked(context: Context) = prefs(context).edit().putBoolean("health_asked", true).apply()
+
     /** Warnings closed with the X. */
     fun closedWarnings(context: Context): StateFlow<Set<String>> { isNew(context); return closed }
 

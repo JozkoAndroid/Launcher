@@ -1176,8 +1176,8 @@
         <item quantity="other">%d dní</item>
     </plurals>
     <string name="habits_channel">Návyky</string>
-    <string name="habits_reminder">Večerná pripomienka</string>
-    <string name="habits_reminder_at">o %1$s, ak niečo zostáva · ťukni pre iný čas</string>
+    <string name="habits_reminder">Večerná pripomienka: %1$s</string>
+    <string name="habits_reminder_at">o %1$s, ak ešte nie je splnené · ťukni pre iný čas</string>
     <plurals name="habits_reminder_title">
         <item quantity="one">Dnes ešte %d návyk</item>
         <item quantity="few">Dnes ešte %d návyky</item>
@@ -1403,11 +1403,6 @@
     <string name="home_habits_rest">%1$d z %2$d</string>
     <string name="home_pause">Pozastaviť hudbu</string>
     <string name="home_play">Prehrať hudbu</string>
-    <string name="part_morning">Ráno</string>
-    <string name="part_school">Škola</string>
-    <string name="part_afternoon">Po škole</string>
-    <string name="part_day">Deň</string>
-    <string name="part_evening">Večer</string>
     <string name="moment_lesson_until">%1$s do %2$s</string>
     <string name="moment_then">potom %1$s</string>
     <string name="moment_next_at">Najbližšie o %1$s</string>
@@ -1531,4 +1526,32 @@
     <string name="abi_next_pass_no">Na 5 jedna známka nestačí</string>
     <string name="abi_next_top">Viac sa jednou známkou nedá</string>
     <string name="habits_sync_failed">Návyky sa do Schoolhelpu neuložili: %1$s</string>
+    <!-- Round 46: below the first page of home -->
+    <string name="more_messages">Správy</string>
+    <plurals name="more_new_messages">
+        <item quantity="one">%d nová správa</item>
+        <item quantity="few">%d nové správy</item>
+        <item quantity="many">%d novej správy</item>
+        <item quantity="other">%d nových správ</item>
+    </plurals>
+    <string name="more_no_messages">Žiadne nové správy</string>
+    <string name="more_health">Zdravie</string>
+    <string name="more_steps_of">z %1$s krokov</string>
+    <string name="more_sleep">Spánok %1$d h %2$d min</string>
+    <plurals name="more_workouts">
+        <item quantity="one">%d tréning za 7 dní</item>
+        <item quantity="few">%d tréningy za 7 dní</item>
+        <item quantity="many">%d tréningu za 7 dní</item>
+        <item quantity="other">%d tréningov za 7 dní</item>
+    </plurals>
+    <string name="more_allow_all">Zobraziť kroky, spánok a tréningy</string>
+    <string name="more_allow_steps">Pridať kroky</string>
+    <string name="more_allow_sleep">Pridať spánok</string>
+    <string name="push_start">Dnes môže byť prvý deň.</string>
+    <string name="push_again">Najviac bolo %1$d za sebou. Dnes začínaš znova.</string>
+    <string name="push_today">Dnes to bude %1$d za sebou.</string>
+    <string name="push_record">Dnes to bude %1$d za sebou, nový rekord.</string>
+    <string name="push_next">Ešte %1$d a bude to %2$d za sebou.</string>
+    <string name="push_past">%1$d za sebou, viac než každý cieľ.</string>
+    <string name="push_rest">Dnes nič naplánované.</string>
 </resources>

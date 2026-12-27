@@ -535,7 +535,7 @@ internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd
                     item(key = "month") { HabitSection(habit, today, onEdit = { onEdit(habit) }) }
                     item(key = "remind") {
                         Spacer(Modifier.height(24.dp))
-                        ReminderRow()
+                        ReminderRow(habit, list)
                     }
                 }
                 item(key = "sync") {
@@ -603,24 +603,26 @@ private fun ChoiceTiles(list: List<Habit>, selected: String, today: LocalDate, o
  * a tap on the time picks the next one of [HabitReminder.Times].
  */
 @Composable
-private fun ReminderRow() {
+private fun ReminderRow(habit: Habit, all: List<Habit>) {
     val context = LocalContext.current
     remember { HabitReminder.load(context) }
-    val (on, minutes) = HabitReminder.settings.collectAsState().value
+    val s by HabitReminder.settings.collectAsState()
+    val on = s.isOn(habit.id)
+    val turn = { want: Boolean -> HabitReminder.set(context, HabitReminder.settings.value.with(habit.id, want, all.map { it.id })) }
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted ->
-        HabitReminder.set(context, granted, minutes)
+        turn(granted)
     }
-    val time = "%d:%02d".format(minutes / 60, minutes % 60)
+    val time = "%d:%02d".format(s.minutes / 60, s.minutes % 60)
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(
             Modifier.weight(1f).clip(RoundedCornerShape(SchoolTokens.ItemRadius))
                 .clickable(role = Role.Button) {
-                    val next = HabitReminder.Times[(HabitReminder.Times.indexOf(minutes) + 1).mod(HabitReminder.Times.size)]
-                    HabitReminder.set(context, on, next)
+                    val next = HabitReminder.Times[(HabitReminder.Times.indexOf(s.minutes) + 1).mod(HabitReminder.Times.size)]
+                    HabitReminder.set(context, s.copy(minutes = next))
                 }
                 .padding(vertical = 6.dp),
         ) {
-            Text(stringResource(R.string.habits_reminder), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.habits_reminder, habit.name), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.habits_reminder_at, time), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         androidx.compose.material3.Switch(
@@ -628,7 +630,7 @@ private fun ReminderRow() {
             onCheckedChange = { want ->
                 val needs = want && android.os.Build.VERSION.SDK_INT >= 33 &&
                     context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-                if (needs) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else HabitReminder.set(context, want, minutes)
+                if (needs) ask.launch(android.Manifest.permission.POST_NOTIFICATIONS) else turn(want)
             },
         )
     }

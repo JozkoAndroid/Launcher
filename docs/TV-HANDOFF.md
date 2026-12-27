@@ -19,7 +19,7 @@ UI in Slovak, school content in its original language.
 ## What is on the phone
 | Feature | What it does and why it helps | On the TV |
 |---|---|---|
-| **Home** | Day line (Ráno, Škola, Po škole, Večer), one big thing with one button, up to 3 school tasks, today's habits | the same idea, its own look |
+| **Home** | One big thing with one button, up to 3 school tasks, today's habits; below: messages, health, days in a row per habit | the same idea, its own look |
 | **Všetko** | On the phone there is no such button: swipe up opens "Aplikácie a funkcie", the functions and today's values above the apps. So nothing is ever hidden | one button, same job |
 | **Môj deň** | The day as a line from top to bottom: lessons, tasks, plan steps, own tasks, habits; "now" is large | the day's list |
 | **Čo teraz** | "How much time do you have?" 10, 25, 45 min, then one suggestion with its real reason | good for after school |

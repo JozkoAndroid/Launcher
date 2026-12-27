@@ -51,10 +51,7 @@ internal object TvHealth {
         fun local(i: Instant) = i.atZone(zone).toLocalDateTime()
         val now = Instant.now()
 
-        val nights = if (!may(SleepSessionRecord::class)) emptyList() else runCatching {
-            val from = today.minusDays(1).atTime(12, 0).atZone(zone).toInstant()
-            client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, TimeRangeFilter.between(from, now))).records.map { Night(local(it.startTime), local(it.endTime)) }
-        }.getOrDefault(emptyList())
+        val nights = nights(client, ok, today, zone)
 
         val workouts = if (!may(ExerciseSessionRecord::class)) emptyList() else runCatching {
             val from = today.minusDays(6).atStartOfDay(zone).toInstant()
@@ -73,11 +70,35 @@ internal object TvHealth {
         return json(nights, workouts, today)
     }
 
+    private suspend fun nights(client: HealthConnectClient, ok: Set<String>, today: LocalDate, zone: ZoneId): List<Night> =
+        if (HealthPermission.getReadPermission(SleepSessionRecord::class) !in ok) emptyList() else runCatching {
+            val from = today.minusDays(1).atTime(12, 0).atZone(zone).toInstant()
+            client.readRecords(ReadRecordsRequest(SleepSessionRecord::class, TimeRangeFilter.between(from, Instant.now()))).records
+                .map { Night(it.startTime.atZone(zone).toLocalDateTime(), it.endTime.atZone(zone).toLocalDateTime()) }
+        }.getOrDefault(emptyList())
+
+    /** The night that ended today; naps in the afternoon are not it, the longest one is. */
+    internal fun lastNight(nights: List<Night>, today: LocalDate): Night? =
+        nights.filter { it.to.toLocalDate() == today }.maxByOrNull { ChronoUnit.MINUTES.between(it.from, it.to) }
+
+    /** For home: minutes slept last night and how many workouts in the last 7 days (walks the watch finds by itself left out); null = not known. */
+    suspend fun forHome(context: Context, today: LocalDate): Pair<Int?, Int?> {
+        val ok = granted(context)
+        if (ok.isEmpty()) return null to null
+        val zone = ZoneId.systemDefault()
+        val client = HealthConnectClient.getOrCreate(context)
+        val sleep = lastNight(nights(client, ok, today, zone), today)?.let { ChronoUnit.MINUTES.between(it.from, it.to).toInt() }
+        val workouts = if (HealthPermission.getReadPermission(ExerciseSessionRecord::class) !in ok) null else runCatching {
+            val from = today.minusDays(6).atStartOfDay(zone).toInstant()
+            client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, TimeRangeFilter.between(from, Instant.now()))).records.count { type(it.exerciseType) != "walk" }
+        }.getOrNull()
+        return sleep to workouts
+    }
+
     private const val MaxWorkouts = 10
 
     internal fun json(nights: List<Night>, workouts: List<Workout>, today: LocalDate): JsonObject? {
-        // The night that ended today; naps in the afternoon are not it, the longest one is.
-        val night = nights.filter { it.to.toLocalDate() == today }.maxByOrNull { ChronoUnit.MINUTES.between(it.from, it.to) }
+        val night = lastNight(nights, today)
         if (night == null && workouts.isEmpty()) return null
         return buildJsonObject {
             night?.let { n ->

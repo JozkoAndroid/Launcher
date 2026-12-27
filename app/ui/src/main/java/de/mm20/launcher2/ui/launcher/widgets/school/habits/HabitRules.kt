@@ -29,6 +29,22 @@ data class Habit(
 /** What a day is for a habit, for the dot grid and the week strip. */
 enum class DayState { Done, Missed, Open, Rest, Future, Before }
 
+/** What [HabitRules.push] has to say. */
+sealed interface HabitPush {
+    /** Nothing in a row yet: today is the first. */
+    data object Start : HabitPush
+    /** A run ended; the best one so far shows it can be done. */
+    data class Again(val best: Int) : HabitPush
+    /** Today makes it [n] in a row. */
+    data class Today(val n: Int) : HabitPush
+    /** Today makes it [n] in a row, more than ever. */
+    data class Record(val n: Int) : HabitPush
+    /** Done (or a day off): [run] in a row, [left] more to [goal]; 0 = past every goal. */
+    data class Next(val run: Int, val left: Int, val goal: Int) : HabitPush
+    /** A day off and nothing in a row. */
+    data object Rest : HabitPush
+}
+
 /** The rules, without Android, so they are tested on the JVM. */
 object HabitRules {
 
@@ -61,6 +77,30 @@ object HabitRules {
         }
         return n
     }
+
+    private val Goals = listOf(3, 7, 14, 21, 30, 50, 75, 100, 150, 200, 300, 365)
+
+    /**
+     * One true sentence that makes the next tick worth it (round 46, user: "a bit more motivation for the
+     * habit"). Only from what was ticked; a missed day is never held against the user.
+     */
+    fun push(h: Habit, today: LocalDate): HabitPush {
+        val run = streak(h, today)
+        val best = bestStreak(h, today)
+        val open = isPlanned(h, today) && today !in h.done
+        return when {
+            open && run == 0 -> if (best >= 3) HabitPush.Again(best) else HabitPush.Start
+            // [best] includes the run that is going on: with it, today makes a new one.
+            open && run == best && run >= 3 && h.done.size > run -> HabitPush.Record(run + 1)
+            open -> HabitPush.Today(run + 1)
+            run == 0 -> HabitPush.Rest
+            else -> Goals.firstOrNull { it > run }?.let { HabitPush.Next(run, it - run, it) } ?: HabitPush.Next(run, 0, run)
+        }
+    }
+
+    /** The last seven days, today last. */
+    fun week(h: Habit, today: LocalDate): List<Pair<LocalDate, DayState>> =
+        (6L downTo 0L).map { today.minusDays(it) }.map { it to state(h, it, today) }
 
     /** The longest run of planned days done (days off skipped), from the start up to today. */
     fun bestStreak(h: Habit, today: LocalDate): Int {

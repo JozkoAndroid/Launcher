@@ -48,6 +48,18 @@ class HomeScreenshotTest {
     }
 
     @Test
+    fun evening_messages() = paparazzi.snapshot { HomeFrame.Home(at("2026-11-10T19:20"), warning = ContextCard.Chats(2)) }
+
+    @Test
+    fun more() = paparazzi.snapshot { HomeFrame.More(at("2026-11-10T16:20")) }
+
+    /** Steps not allowed yet, Schoolhelp refuses the habits. */
+    @Test
+    fun more_bright_missing() = paparazzi.snapshot {
+        HomeFrame.More(at("2026-11-10T16:20"), light = true, health = HomeHealth(null, 0, onAllow = {}), problem = "Schoolhelp: 403")
+    }
+
+    @Test
     fun functions() = paparazzi.snapshot {
         HomeFrame.Theme {
             Box(Modifier.padding(horizontal = 8.dp, vertical = 40.dp)) {

@@ -106,4 +106,29 @@ internal object HomeFrame {
             }
         }
     }
+
+    /** Below the first page (round 46): invented messages, steps and ticks. */
+    @Composable
+    fun More(now: LocalDateTime, light: Boolean = false, health: HomeHealth? = Health, problem: String? = null) = Theme(light) {
+        val shade = if (light) Color.White else Color.Black
+        Box(Modifier.fillMaxSize().background(shade.copy(alpha = 0.30f)))
+        fun chat(title: String, from: String, text: String, at: String, unread: Int) =
+            de.mm20.launcher2.schoolbrief.ChatLine(title, from, text, LocalDateTime.parse(at), unread)
+        fun days(vararg ago: Long) = ago.map { day.minusDays(it) }.toSet()
+        Column(Modifier.padding(horizontal = 8.dp).padding(top = 32.dp)) {
+            HomeMore(
+                chats = listOf(
+                    chat("Trieda", "Anna", "Berieme zajtra na fyziku aj zošit?", "2026-11-10T15:42", 2),
+                    chat("Ben", "Ben", "Dobre, vidíme sa o piatej", "2026-11-09T19:05", 0),
+                ),
+                health = health,
+                habits = listOf(
+                    habits[1].copy(done = days(1, 2, 3, 4, 5)),
+                    habits[0].copy(days = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY), done = days(0, 1, 5)),
+                ),
+                habitProblem = problem, now = now, onChats = {}, onHealth = {}, onHabits = {},
+            )
+        }
+    }
+    val Health = HomeHealth(6_240, 10_000, listOf(8_120, 11_300, 4_900, null, 9_700, 7_050), 460, 3)
 }

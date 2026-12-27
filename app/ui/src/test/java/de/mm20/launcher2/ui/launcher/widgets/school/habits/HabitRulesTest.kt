@@ -112,4 +112,46 @@ class HabitRulesTest {
         assertTrue(text, text.contains("Čítanie: dnes už splnené"))
         assertEquals(null, HabitRules.briefContext(listOf(gym()), d("2027-01-16")))
     }
+
+    @Test
+    fun whatTheNextTickBrings() {
+        val run = arrayOf("2027-01-04", "2027-01-06", "2027-01-08")
+        // Monday 11, open: the first run ever is not called a record.
+        assertEquals(HabitPush.Today(4), HabitRules.push(gym(*run), d("2027-01-11")))
+        // Done: 4 in a row, the next goal is 7. The same on the day off after it.
+        assertEquals(HabitPush.Next(4, 3, 7), HabitRules.push(gym(*run, "2027-01-11"), d("2027-01-11")))
+        assertEquals(HabitPush.Next(4, 3, 7), HabitRules.push(gym(*run, "2027-01-11"), d("2027-01-12")))
+        // Wednesday, Monday missed: the best run is the reason to start again.
+        assertEquals(HabitPush.Again(3), HabitRules.push(gym(*run), d("2027-01-13")))
+        // As long as the best run before: today is a record.
+        assertEquals(HabitPush.Record(4), HabitRules.push(gym(*run, "2027-01-13", "2027-01-15", "2027-01-18"), d("2027-01-20")))
+        assertEquals(HabitPush.Start, HabitRules.push(gym(), d("2027-01-04")))
+        assertEquals(HabitPush.Rest, HabitRules.push(gym(), d("2027-01-05")))
+    }
+
+    @Test
+    fun theLastSevenDaysEndToday() {
+        val w = HabitRules.week(gym("2027-01-04"), d("2027-01-06"))
+        assertEquals(7, w.size)
+        assertEquals(d("2027-01-06") to DayState.Open, w.last())
+        assertEquals(DayState.Done, w[4].second)
+        assertEquals(DayState.Before, w.first().second)
+    }
+
+    /** Round 46: "only one of the habits in the evening, which is reading". */
+    @Test
+    fun theReminderBelongsToOneHabit() {
+        val all = listOf("gym", "read")
+        // The one switch of before was on: both, until one is switched off.
+        val before = HabitReminder.Settings(ids = null)
+        assertTrue(before.any && before.isOn("gym") && before.isOn("read"))
+        val s = before.with("gym", false, all)
+        assertFalse(s.isOn("gym"))
+        assertTrue(s.isOn("read") && s.any)
+        assertFalse(s.isOn("new"))
+        assertFalse(s.with("read", false, all).any)
+        // The other device's id for the same habit.
+        assertTrue(s.renamed(mapOf("read" to "tablet")).isOn("tablet"))
+        assertFalse(HabitReminder.Settings().any)
+    }
 }

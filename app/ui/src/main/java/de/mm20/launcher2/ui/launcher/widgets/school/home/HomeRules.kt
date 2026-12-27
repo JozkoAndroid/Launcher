@@ -11,7 +11,6 @@ import de.mm20.launcher2.ui.launcher.widgets.school.context.ContextRules
 import de.mm20.launcher2.ui.launcher.widgets.school.context.ContextSettings
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.Habit
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitRules
-import de.mm20.launcher2.ui.launcher.widgets.school.lessonsOn
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -30,15 +29,9 @@ sealed interface HomeMoment {
     data object Free : HomeMoment
 }
 
-/** A segment of the day line; [fill] = how much of it is over (0..1). */
-data class DayPart(val name: Name, val current: Boolean, val fill: Float) {
-    enum class Name { Morning, School, Afternoon, Day, Evening }
-}
-
 object HomeRules {
     const val MaxTasks = 3
     private const val TestSoonDays = 3L
-    private val EveningFrom: LocalTime = LocalTime.of(18, 0)
     private val TomorrowFrom: LocalTime = LocalTime.of(21, 0)
 
     /**
@@ -76,38 +69,6 @@ object HomeRules {
         return if (habit != null) HomeMoment.OpenHabit(habit) else HomeMoment.Free
     }
 
-    /** The day as a line: morning, school, afternoon, evening; without school morning, day, evening. */
-    fun dayParts(feed: Feed?, now: LocalDateTime): List<DayPart> {
-        val today = now.toLocalDate()
-        val state = feed?.let { BriefLogic.lessonState(it, now) }
-        val lessons = if (feed == null || state is LessonState.DayOff || state is LessonState.Weekend) emptyList() else lessonsOn(feed, today)
-        val bounds: List<Triple<DayPart.Name, LocalTime, LocalTime>> = if (lessons.isNotEmpty()) {
-            val start = LocalTime.parse(lessons.first().start)
-            val end = lessons.maxOf { LocalTime.parse(it.end) }
-            val evening = maxOf(EveningFrom, end.plusHours(1))
-            listOf(
-                Triple(DayPart.Name.Morning, LocalTime.of(5, 0), start),
-                Triple(DayPart.Name.School, start, end),
-                Triple(DayPart.Name.Afternoon, end, evening),
-                Triple(DayPart.Name.Evening, evening, LocalTime.MAX),
-            )
-        } else listOf(
-            Triple(DayPart.Name.Morning, LocalTime.of(5, 0), LocalTime.NOON),
-            Triple(DayPart.Name.Day, LocalTime.NOON, EveningFrom),
-            Triple(DayPart.Name.Evening, EveningFrom, LocalTime.MAX),
-        )
-        val t = now.toLocalTime()
-        return bounds.mapIndexed { i, (name, from, to) ->
-            val current = t < to && (t >= from || i == 0)
-            val fill = when {
-                t >= to -> 1f
-                t <= from -> 0f
-                else -> (t.toSecondOfDay() - from.toSecondOfDay()).toFloat() / (to.toSecondOfDay() - from.toSecondOfDay()).coerceAtLeast(1)
-            }
-            DayPart(name, current, fill)
-        }
-    }
-
     /** "Mathe: Arbeitsblatt 2" under a line that already says Mathe reads as "Arbeitsblatt 2". */
     fun shortTitle(t: SchoolTask): String {
         val s = t.subject.trim()
@@ -124,7 +85,7 @@ object HomeRules {
     private val StepsFrom: LocalTime = LocalTime.of(18, 0)
 
     /**
-     * What may interrupt at the top of the home screen: only what matters now. Data almost used up,
+     * What may show up under the date on the home screen: only what matters now. Data almost used up,
      * Instagram over the limit, today's lunch around noon, birthdays, messages, steps in the evening.
      * Null for a card that has nothing to say. The key changes when it gets worse (data every 10 %,
      * Instagram every further limit), so a closed warning comes back then, else the next day.
