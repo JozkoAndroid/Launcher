@@ -104,6 +104,7 @@ import de.mm20.launcher2.ui.launcher.widgets.school.rememberFocusStarter
 import de.mm20.launcher2.ui.launcher.widgets.school.schoolAccent
 import de.mm20.launcher2.ui.launcher.widgets.school.schoolContentColor
 import de.mm20.launcher2.ui.launcher.widgets.school.wallpaperShadow
+import androidx.lifecycle.repeatOnLifecycle
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.OffsetDateTime
@@ -145,9 +146,18 @@ fun HomeScreen(minHeight: Dp, onPage: (SchoolPage) -> Unit) {
     // The TV reads steps, data and lunch from Schoolhelp (only if switched on in the settings).
     // Two quiet seconds first: right after a night the old values are still here, until the refresh above arrives.
     val readOn by ctxVm.readOn.collectAsState()
-    LaunchedEffect(cards, readOn) {
-        kotlinx.coroutines.delay(2_000)
-        if (readOn == LocalDate.now()) TvSnapshot.offer(context, cards)
+    val bag by remember { de.mm20.launcher2.ui.launcher.widgets.school.BagStore.state(context) }.collectAsState()
+    val sport = stringResource(R.string.myday_sport)
+    val art = stringResource(R.string.myday_art)
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(cards, readOn, bag, feed) {
+        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            kotlinx.coroutines.delay(2_000)
+            while (true) {
+                if (readOn == LocalDate.now()) TvSnapshot.offer(context, cards, TvSnapshot.bag(feed, LocalDateTime.now(), bag::on, sport, art))
+                kotlinx.coroutines.delay(60_000)
+            }
+        }
     }
 
     HomeContent(

@@ -13,7 +13,7 @@ UI in Slovak, school content in its original language.
 - **Both ways:** school tasks, plan steps, own tasks, habits. Tick at once on screen, then send; keep unsent ticks and send them later.
   Read again when the app opens and every 3 minutes. Match by Schoolhelp's `id`, never by title.
 - **Phone to TV only:** steps, mobile data, lunch, and sleep and workouts if switched on (note `TV dáta`).
-- **Not shared:** Abitur link (a secret, entered once per device), bag, documents, running timer.
+- **Not shared:** Abitur link (a secret, entered once per device), documents, running timer.
 - **First step on the TV:** Schoolhelp sign-in. Until then it can only show sample data.
 
 ## What is on the phone
@@ -24,7 +24,7 @@ UI in Slovak, school content in its original language.
 | **Môj deň** | The day as a line from top to bottom: lessons, tasks, plan steps, own tasks, habits; "now" is large | the day's list |
 | **Čo teraz** | "How much time do you have?" 10, 25, 45 min, then one suggestion with its real reason | good for after school |
 | **Sústredenie** | Countdown, one dot per minute, 15, 20, 30 or an own length (5 to 180); blocks Instagram, YouTube, Threads | full-screen timer, blocks nothing |
-| **Zavrieť deň** | Evening check: open habits, work for tomorrow, bag, alarm, first lesson | without bag and alarm |
+| **Zavrieť deň** | Evening check: open habits, work for tomorrow, bag, alarm, first lesson | without alarm; the bag can be read, not ticked back |
 | **Návyky** | see below | tick with OK |
 | **Abitur** | Estimate from Abi-Stand, points to the next tenth, a "what if" slider, and **which grade is needed next per subject** (to pass, to improve) | the forecast is there; the needed grades are new: field `zielrechner` in the same link, rules in `AbiRules.goals` |
 | **Test countdown** | Next test within 7 days and its topics from the lessons | details of the test |

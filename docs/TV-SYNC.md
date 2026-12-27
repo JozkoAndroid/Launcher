@@ -1,7 +1,7 @@
 # Phone and TV: what is shared, and how
 
 For the session that builds the TV app (`JozkoAndroid/moj-den-tv`). The TV and the phone never talk to each other.
-**Schoolhelp is the one place both read and write**, so a tick made on one shows on the other. State of the launcher: round 42.
+**Schoolhelp is the one place both read and write**, so a tick made on one shows on the other. State of the launcher: round 45.
 
 ## Ticks (both ways, the important part)
 
@@ -24,25 +24,28 @@ Rules for the TV:
 
 ## Phone to TV (the TV only reads)
 
-Note `TV dáta` in the Fach `Návyky`: `TV-DATA-V1:<base64 JSON>:END`, at most every 30 minutes, only while home is visible. Missing = unknown.
+Note `TV dáta` in the Fach `Návyky`: `TV-DATA-V1:<base64 JSON>:END`, at most every 30 minutes (2 after packing), only while home is visible. Missing = unknown.
 Show the age (`at`) when it is old, and nothing instead of a guess.
 
 ```json
 {"v": 1, "at": 1794300000000, "day": "2026-11-10",
- "steps": {"n": 6240, "goal": 8000}, "data": {"used": 2900000000, "plan": 3500000000, "renews": "2026-12-01"},
+ "steps": {"n": 6240, "goal": 8000, "days": [7400, 9100, null, 5200, 8800, 10400]}, "data": {"used": 2900000000, "plan": 3500000000, "renews": "2026-12-01"},
  "lunch": {"text": "Menu Z2", "day": "2026-11-10"},
+ "bag": {"day": "2026-11-11", "items": [{"id": "Physik", "text": "Physik", "done": false}, {"id": "sport", "text": "športové oblečenie", "done": false}]},
  "sleep": {"day": "2026-11-10", "min": 450, "from": "23:10", "to": "06:40"},
  "workouts": [{"type": "run", "start": "2026-11-08T17:05", "min": 31, "m": 5200, "bpm": 152}]}
 ```
 
-(Invented values.) `sleep` and `workouts` (last 7 days, newest first, at most 10) come only with the switch "Zdravie pre televízor"; `m` and
+(Invented values.) `days`: the 6 days before `day`, oldest first, `null` = unknown. `bag`: subjects of the next day, only if there is school; read only.
+`sleep` and `workouts` (last 7 days, newest first, at most 10) come only with the switch "Zdravie pre televízor"; `m` and
 `bpm` (average) may be missing. Types: run, walk, hike, bike, strength, swim, other.
 
 ## Not shared, on purpose
 
-- The Abitur link: a secret, set once per device. The bag, closed warnings, documents and the focus log stay on the phone.
+- The Abitur link: a secret, set once per device. Closed warnings, documents and the focus log stay on the phone.
 - Logins: each device signs in to Schoolhelp by itself. Never copy a token from one to the other.
 
 ## Still missing for any of this to work
 
-The TV shows sample data. It needs the Schoolhelp sign-in first (its handoff, "Open" 2).
+The first real sign-in on the TV. Before round 45 the launcher never created the notes (page size over Schoolhelp's limit of 50); the phone must
+run round 45 once with the switch "Údaje pre televízor" on. The habit note appears without a switch.

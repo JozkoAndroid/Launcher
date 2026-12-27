@@ -100,6 +100,13 @@ object HabitStore {
         publishBriefContext()
     }
 
+    /** Before a merge: a habit made on both devices is one habit ([HabitSyncData.adopt]). */
+    @Synchronized
+    internal fun adopt(remote: HabitState) {
+        val s = HabitSyncData.adopt(state.value, remote)
+        if (s != state.value) save(s)
+    }
+
     private fun now() = System.currentTimeMillis()
 
     fun toggle(id: String, day: LocalDate = LocalDate.now()) = change { s ->
@@ -154,6 +161,9 @@ object HabitStore {
     }
 }
 
+/** One Schoolhelp action ([BriefRepository.schoolhelpAction]); a fake one in the tests. */
+internal typealias SchoolhelpCall = suspend (action: String, arguments: JsonObject) -> JsonObject
+
 /**
  * Round 38 (user: "sync across my tablet and my phone"): two notes in the private Fach "Návyky":
  * "Návyky dáta" holds the state as one token ([HabitSyncData]); every launcher reads it, merges, and
@@ -172,9 +182,9 @@ object HabitSync {
     private val mutex = Mutex()
     private var pushJob: Job? = null
     private var lastPull = 0L
-    private var folderReady = false
+    internal var folderReady = false
 
-    /** When Schoolhelp last had the same state (ms), or 0; and the last problem, for the full view. */
+    /** When Schoolhelp last had the same state (ms), or 0. The last problem: "" = not reachable, else what is wrong. */
     val lastSynced = MutableStateFlow(0L)
     val lastProblem = MutableStateFlow<String?>(null)
 
@@ -206,7 +216,7 @@ object HabitSync {
         // One retry: a second device may have written between our read and our write (version conflict).
         var attempt = 0
         while (true) {
-            val result = runCatching { syncOnce(brief, prefs) }
+            val result = runCatching { syncOnce(brief::schoolhelpAction, prefs) }
             if (result.isSuccess) {
                 val now = System.currentTimeMillis()
                 prefs.edit().putLong("synced_at", now).apply()
@@ -217,36 +227,38 @@ object HabitSync {
             val e = result.exceptionOrNull()
             Log.w("Habits", "Schoolhelp sync failed", e)
             if (attempt++ >= 1 || e is UnreadableHabits) {
-                lastProblem.value = e?.message?.take(120) ?: e?.javaClass?.simpleName
+                // Round 45: a refusal used to read "will be saved when it is available", so nobody saw that nothing was ever saved.
+                lastProblem.value = if (e is java.io.IOException) "" else e?.message?.take(160) ?: e?.javaClass?.simpleName.orEmpty()
                 return@withLock
             }
             delay(1_500L)
         }
     }
 
-    private suspend fun syncOnce(brief: BriefRepository, prefs: android.content.SharedPreferences) {
+    internal suspend fun syncOnce(call: SchoolhelpCall, prefs: android.content.SharedPreferences) {
         val today = LocalDate.now()
         if (!folderReady) {
-            val folders = brief.schoolhelpAction("list_folders", buildJsonObject { put("limit", 200) })
-            if (Folder !in names(folders)) {
+            if (Folder !in names(call, "list_folders")) {
                 // Nothing to share yet and no folder: do not create an empty Fach.
                 if (HabitStore.current().habits.isEmpty() && HabitStore.current().deleted.isEmpty()) return
-                brief.schoolhelpAction("notes.create_folder", buildJsonObject { put("name", Folder) })
+                call("notes.create_folder", buildJsonObject { put("name", Folder) })
             }
             folderReady = true
         }
-        val notes = names(brief.schoolhelpAction("list_notes", buildJsonObject { put("folder", Folder); put("limit", 200) }))
+        // The Fach may have been deleted since: looked for again (and made again) next time.
+        val notes = runCatching { names(call, "list_notes", Folder) }.onFailure { folderReady = false }.getOrThrow()
 
         // 1. Read the shared state. A read that fails for a note that exists stops here (never overwrite
         //    another device's ticks with ours unread).
         var version: String? = null
         val remote: HabitState? = if (DataNote in notes) {
-            val (text, v) = readAll(brief, DataNote)
+            val (text, v) = readAll(call, DataNote)
             version = v
             HabitSyncData.readNote(text)
         } else null
 
         // 2. Merge; show what came from elsewhere.
+        if (remote != null) HabitStore.adopt(remote)
         val local = HabitStore.current()
         val merged = if (remote != null) HabitSyncData.merge(local, remote) else local
         val mergedJson = HabitSyncData.encode(merged, today)
@@ -255,38 +267,42 @@ object HabitSync {
         // 3. Write back when Schoolhelp's copy differs.
         if (merged.habits.isEmpty() && merged.deleted.isEmpty() && remote == null) return
         if (remote == null || mergedJson != HabitSyncData.encode(remote, today)) {
-            brief.schoolhelpAction("write_note", buildJsonObject {
+            call("write_note", buildJsonObject {
                 put("folder", Folder); put("name", DataNote)
                 put("html", "<p>Údaje návykov pre spúšťač (synchronizácia medzi zariadeniami). Nemeň tento zápis; ak ho zmažeš, spúšťač ho zapíše znova.</p><p>" + HabitSyncData.wrap(mergedJson) + "</p>")
                 version?.let { put("base_version", it) }
             })
-            if (DataNote !in notes) setContext(brief, DataNote, "Dáta návykov pre spúšťač v telefóne a tablete (synchronizácia), nie na čítanie.")
+            if (DataNote !in notes) setContext(call, DataNote, "Dáta návykov pre spúšťač v telefóne a tablete (synchronizácia), nie na čítanie.")
         }
 
-        // 4. The readable summary, when its text changed.
+        // 4. The readable summary, when its text changed. The habits are safe by now: a problem here is not a failed sync.
+        runCatching { writeSummary(call, prefs, merged, notes, today) }.onFailure { Log.w("Habits", "summary not written", it) }
+    }
+
+    private suspend fun writeSummary(call: SchoolhelpCall, prefs: android.content.SharedPreferences, merged: HabitState, notes: List<String>, today: LocalDate) {
         val name = noteName(today.year)
         val html = HabitRules.noteHtml(merged.habits, today)
         val hash = html.hashCode()
         if (prefs.getInt("summary_hash", 0) != hash || prefs.getInt("summary_year", 0) != today.year || name !in notes) {
             val v = if (name in notes) runCatching {
-                brief.schoolhelpAction("read_note", buildJsonObject { put("folder", Folder); put("name", name); put("format", "outline"); put("limit", 200) })
+                call("read_note", buildJsonObject { put("folder", Folder); put("name", name); put("format", "outline"); put("limit", 200) })
             }.getOrNull()?.get("version")?.let { (it as? JsonPrimitive)?.contentOrNull } else null
-            brief.schoolhelpAction("write_note", buildJsonObject {
+            call("write_note", buildJsonObject {
                 put("folder", Folder); put("name", name); put("html", html)
                 v?.let { put("base_version", it) }
             })
-            if (name !in notes) setContext(brief, name, "Návyky a ciele študenta na rok ${today.year} a ich plnenie po dňoch, zapisuje spúšťač.")
+            if (name !in notes) setContext(call, name, "Návyky a ciele študenta na rok ${today.year} a ich plnenie po dňoch, zapisuje spúšťač.")
             prefs.edit().putInt("summary_hash", hash).putInt("summary_year", today.year).apply()
         }
     }
 
     /** A note's whole text (pages of 12 000 characters) and its version. */
-    private suspend fun readAll(brief: BriefRepository, name: String): Pair<String, String?> {
+    private suspend fun readAll(call: SchoolhelpCall, name: String): Pair<String, String?> {
         val sb = StringBuilder()
         var offset = 0
         var version: String? = null
         repeat(20) {
-            val r = brief.schoolhelpAction("read_note", buildJsonObject {
+            val r = call("read_note", buildJsonObject {
                 put("folder", Folder); put("name", name); put("format", "text"); put("offset", offset); put("limit", 12000)
             })
             if (version == null) version = (r["version"] as? JsonPrimitive)?.contentOrNull
@@ -298,12 +314,27 @@ object HabitSync {
         error("Poznámka $name je príliš dlhá.")
     }
 
-    internal fun names(r: JsonObject): List<String> =
-        ((r["items"] ?: r["notes"]) as? JsonArray).orEmpty().mapNotNull { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull }
+    /** Schoolhelp refuses a larger page ("Capability number out of range"); with 200 nothing was ever synced before round 45. */
+    private const val PageSize = 50
 
-    private suspend fun setContext(brief: BriefRepository, name: String, about: String) {
+    /** Every name of [action] (list_folders, or list_notes of [folder]), all pages. */
+    internal suspend fun names(call: SchoolhelpCall, action: String, folder: String? = null): List<String> {
+        val all = mutableListOf<String>()
+        var offset = 0
+        repeat(40) {
+            val r = call(action, buildJsonObject { folder?.let { put("folder", it) }; put("limit", PageSize); if (offset > 0) put("offset", offset) })
+            (r["items"] as? JsonArray).orEmpty().mapNotNullTo(all) { ((it as? JsonObject)?.get("name") as? JsonPrimitive)?.contentOrNull }
+            val next = (r["next_offset"] as? JsonPrimitive)?.contentOrNull?.toIntOrNull()
+            if (next == null || next <= offset) return all
+            offset = next
+        }
+        // Not knowing whether a note exists must not end in writing over it.
+        error("Priveľa poznámok v Schoolhelp.")
+    }
+
+    private suspend fun setContext(call: SchoolhelpCall, name: String, about: String) {
         runCatching {
-            brief.schoolhelpAction("notes.set_context", buildJsonObject {
+            call("notes.set_context", buildJsonObject {
                 put("folder", Folder); put("name", name); put("about", about)
                 put("sources", buildJsonArray { add(buildJsonObject { put("kind", "other"); put("ref", "Spúšťač: sledovanie návykov") }) })
             })

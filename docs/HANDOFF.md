@@ -507,3 +507,15 @@ run the tests, then ask me for the device results of section 7 before changing g
   to 5. Otherwise: what lifts it by at least one, the Abitur points that brings, and below which grade it would fall under 5. A tap shows all grades.
 - Source: the field `zielrechner` in the same private forecast link (Abi-Stand v28). Abi-Stand computes; the launcher only reads. It is `null` until
   Abi-Stand was opened once in the browser with the link existing, and only as new as the last time it was open; the page says so.
+
+## Round 45: habits really reach Schoolhelp
+
+- **Bug since round 38**, found by the TV session: `list_folders` and `list_notes` asked for 200 items, Schoolhelp allows 50 and refuses more. So "Návyky", the habit
+  notes and "TV dáta" were never created and phone and tablet never shared anything. Now pages of 50 (`HabitSync.names`).
+- It stayed hidden because the habits page said "will be saved when it is available" for every error. A refusal now shows its reason; only no connection says waiting.
+- `HabitSyncData.adopt`: the same habit made on both devices before they met becomes one, with the ticks of both.
+- `SchoolhelpSyncTest`: the whole sync against a fake Schoolhelp with the live limits. **New Schoolhelp calls: read the schema (`app_tools`, detail full) and add the limits there.**
+- A deleted Fach is made again, a refused summary note no longer counts as a failed sync, being signed out is said plainly.
+- All calls checked against the live schemas on 27 December 2026. One more mismatch fixed: `calendar.add_private` titles are at most 120 characters.
+- Not confirmed yet: the notes in the real account (only read, never written, from the session).
+- For the TV: tomorrow's bag and the steps of the last 6 days in "TV dáta", offered every minute while home is visible (bag after 2 minutes, the rest after 30).

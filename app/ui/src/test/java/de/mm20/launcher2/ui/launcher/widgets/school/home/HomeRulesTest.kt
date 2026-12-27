@@ -8,6 +8,7 @@ import de.mm20.launcher2.ui.launcher.widgets.school.context.ContextCard
 import de.mm20.launcher2.ui.launcher.widgets.school.context.ContextSettings
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.Habit
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
@@ -173,5 +174,21 @@ class HomeRulesTest {
     fun anOwnFocusLengthStaysInItsRange() {
         assertEquals(listOf(5, 45, 180), listOf(1f, 46.4f, 300f).map { de.mm20.launcher2.ui.launcher.widgets.school.FocusLength.snap(it) })
         assertEquals(47, de.mm20.launcher2.ui.launcher.widgets.school.FocusLength.clamp(47))
+    }
+
+    @Test
+    fun theTvGetsTomorrowsBagAndTheLastDaysSteps() {
+        fun bag(now: LocalDateTime, vararg packed: String) = TvSnapshot.bag(HomeFrame.feed, now, { packed.toSet() }, "športové", "výtvarné")
+        val evening = bag(day.atTime(20, 0), "Slovakisch")!!
+        assertEquals(day.plusDays(1).toString(), evening["day"]!!.jsonPrimitive.content)
+        val items = evening["items"]!!.jsonArray.map { it.jsonObject["text"]!!.jsonPrimitive.content to (it.jsonObject["done"]!!.jsonPrimitive.content == "true") }
+        assertEquals("Slovakisch" to true, items.first())
+        assertEquals(1, items.count { it.second })
+        // Half past midnight it is still that same school day; on Friday evening there is none.
+        assertEquals(evening["day"], bag(day.plusDays(1).atTime(0, 30))!!["day"])
+        assertNull(bag(day.plusDays(3).atTime(20, 0)))
+        val v = TvSnapshot.values(listOf(ContextCard.Steps(3120, 8000)), day)!!
+        assertEquals("[7400,null,9100]", TvSnapshot.withDays(v, listOf(7400, null, 9100))["steps"]!!.jsonObject["days"].toString())
+        assertEquals(v, TvSnapshot.withDays(v, listOf(null, null)))
     }
 }

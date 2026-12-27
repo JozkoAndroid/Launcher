@@ -1444,7 +1444,7 @@
     <string name="home_new">Nový domov</string>
     <string name="home_new_info">Jedna vec na teraz, úlohy, návyky a priečinky. Vypnuté: pôvodný domov s blokmi.</string>
     <string name="tv_send">Údaje pre televízor</string>
-    <string name="tv_send_info">Kroky, mobilné dáta a obed sa uložia do tvojho Schoolhelpu, najviac každých 30 minút. Zapni len v telefóne.</string>
+    <string name="tv_send_info">Kroky, mobilné dáta, obed a taška na zajtra sa uložia do tvojho Schoolhelpu, najviac každých 30 minút. Zapni len v telefóne.</string>
     <string name="now_title">Čo teraz</string>
     <string name="now_time">Koľko máš času?</string>
     <string name="now_start">Začať</string>
@@ -1530,4 +1530,5 @@
     <string name="abi_next_need_also">na %1$d aspoň %2$d</string>
     <string name="abi_next_pass_no">Na 5 jedna známka nestačí</string>
     <string name="abi_next_top">Viac sa jednou známkou nedá</string>
+    <string name="habits_sync_failed">Návyky sa do Schoolhelpu neuložili: %1$s</string>
 </resources>

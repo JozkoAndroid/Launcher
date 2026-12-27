@@ -1584,7 +1584,7 @@
     <string name="home_new">New home</string>
     <string name="home_new_info">One thing for now, tasks, habits and folders. Off: the old home with blocks.</string>
     <string name="tv_send">Values for the TV</string>
-    <string name="tv_send_info">Steps, mobile data and lunch are saved to your Schoolhelp, at most every 30 minutes. Turn on only on the phone.</string>
+    <string name="tv_send_info">Steps, mobile data, lunch and tomorrow\'s bag are saved to your Schoolhelp, at most every 30 minutes. Turn on only on the phone.</string>
     <string name="now_title">What now</string>
     <string name="now_time">How much time do you have?</string>
     <string name="now_start">Start</string>
@@ -1666,4 +1666,5 @@
     <string name="abi_next_need_also">for %1$d at least %2$d</string>
     <string name="abi_next_pass_no">One grade is not enough for 5</string>
     <string name="abi_next_top">One grade cannot raise it</string>
+    <string name="habits_sync_failed">Habits were not saved to Schoolhelp: %1$s</string>
 </resources>

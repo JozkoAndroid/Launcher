@@ -87,7 +87,7 @@ internal fun AddEventSheet(onDismiss: () -> Unit) {
             )
             Spacer(Modifier.height(16.dp))
             OutlinedTextField(
-                title, { title = it.take(200) }, label = { Text(stringResource(R.string.add_name)) },
+                title, { title = it.take(120) }, label = { Text(stringResource(R.string.add_name)) },
                 singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.height(16.dp))

@@ -250,7 +250,8 @@ internal class LiveBriefRepository(context: Context) : BriefRepository {
     }
 
     override fun addEvent(kind: String, title: String, date: LocalDate, subject: String?) {
-        val t = title.trim().take(200)
+        // calendar.add_private refuses a longer title.
+        val t = title.trim().take(120)
         if (t.isEmpty()) return
         val id = "local-${System.currentTimeMillis()}"
         pending.add(PendingOp("calendar.add_private", buildJsonObject {

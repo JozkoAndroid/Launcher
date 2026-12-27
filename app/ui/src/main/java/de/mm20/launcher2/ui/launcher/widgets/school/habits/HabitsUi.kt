@@ -541,6 +541,7 @@ internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd
                 item(key = "sync") {
                     Spacer(Modifier.height(20.dp))
                     val text = when {
+                        !problem.isNullOrEmpty() -> stringResource(R.string.habits_sync_failed, problem.orEmpty())
                         problem != null -> stringResource(R.string.habits_sync_waiting)
                         synced > 0 -> stringResource(
                             R.string.habits_sync_done,

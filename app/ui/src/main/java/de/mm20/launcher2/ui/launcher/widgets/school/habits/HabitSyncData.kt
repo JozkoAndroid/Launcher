@@ -66,6 +66,21 @@ object HabitSyncData {
         return HabitState(habits, deleted, maxOf(a.orderAt, b.orderAt))
     }
 
+    /**
+     * [local] with the ids of [remote] for habits of the same name that neither side knows by the other's id:
+     * made on the phone and on the tablet before they ever met, they are one habit, not two (round 45).
+     */
+    fun adopt(local: HabitState, remote: HabitState): HabitState {
+        fun key(h: Habit) = h.name.trim().lowercase()
+        val here = local.habits.map { it.id }.toSet() + local.deleted.keys
+        val there = remote.habits.map { it.id }.toSet() + remote.deleted.keys
+        val free = remote.habits.filter { it.id !in here }.toMutableList()
+        return local.copy(habits = local.habits.map { h ->
+            val same = if (h.id in there || h.name.isBlank()) null else free.firstOrNull { key(it) == key(h) }
+            if (same == null) h else { free.remove(same); h.copy(id = same.id) }
+        })
+    }
+
     fun mergeHabit(x: Habit, y: Habit): Habit {
         val base = if (x.edited >= y.edited) x else y
         val done = (x.done + y.done).toMutableSet()

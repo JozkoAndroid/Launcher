@@ -236,6 +236,9 @@ internal class GeminiSchoolChat(context: Context, private val brief: BriefReposi
                     ?.let { runCatching { Json.parseToJsonElement(it) as? JsonObject }.getOrNull() } ?: JsonObject(emptyMap())
                 return action to inner
             }
+            // Schoolhelp refuses more than 50 instead of giving 50.
+            val limit = args["limit"]?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()?.toInt()
+            if (limit != null) return f.action to JsonObject(args + ("limit" to JsonPrimitive(limit.coerceIn(1, 50))) + f.fixed.mapValues { JsonPrimitive(it.value) })
             return f.action to JsonObject(args + f.fixed.mapValues { JsonPrimitive(it.value) })
         }
 

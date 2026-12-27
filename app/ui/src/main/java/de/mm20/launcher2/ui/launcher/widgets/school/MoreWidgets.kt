@@ -172,8 +172,8 @@ internal fun lessonsOn(f: Feed, d: LocalDate): List<Lesson> {
     return f.timetable[key].orEmpty().sortedBy { it.start }
 }
 
-private fun needsSportClothes(lessons: List<Lesson>) = lessons.any { l -> listOf("sport", "šport", "telesn").any { l.subject.contains(it, true) } }
-private fun needsArtSupplies(lessons: List<Lesson>) = lessons.any { l -> listOf("kunst", "výtvar", "art").any { l.subject.contains(it, true) } }
+internal fun needsSportClothes(lessons: List<Lesson>) = lessons.any { l -> listOf("sport", "šport", "telesn").any { l.subject.contains(it, true) } }
+internal fun needsArtSupplies(lessons: List<Lesson>) = lessons.any { l -> listOf("kunst", "výtvar", "art").any { l.subject.contains(it, true) } }
 
 /**
  * Mornings (before 10:00, school day): first lesson, tests today, what to bring.

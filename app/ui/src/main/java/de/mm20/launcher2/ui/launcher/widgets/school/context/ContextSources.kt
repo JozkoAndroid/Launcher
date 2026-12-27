@@ -15,12 +15,14 @@ import androidx.core.content.ContextCompat
 import androidx.health.connect.client.HealthConnectClient
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.StepsRecord
+import androidx.health.connect.client.request.AggregateGroupByPeriodRequest
 import androidx.health.connect.client.request.AggregateRequest
 import androidx.health.connect.client.time.TimeRangeFilter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.LocalDate
+import java.time.Period
 import java.time.ZoneId
 
 /** Device data for the context cards. Every source fails soft: no permission or error = no card. */
@@ -158,6 +160,18 @@ internal object ContextSources {
             )
             res[StepsRecord.COUNT_TOTAL] ?: 0L
         }.getOrNull()
+    }
+
+    /** The steps of the [count] days before [today], oldest first; null = nothing recorded that day. Empty without permission. */
+    suspend fun stepsBefore(context: Context, today: LocalDate, count: Int): List<Long?> {
+        if (!hasStepsPermission(context)) return emptyList()
+        return runCatching {
+            val from = today.minusDays(count.toLong())
+            val byDay = HealthConnectClient.getOrCreate(context).aggregateGroupByPeriod(
+                AggregateGroupByPeriodRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(from.atStartOfDay(), today.atStartOfDay()), Period.ofDays(1))
+            ).associate { it.startTime.toLocalDate() to it.result[StepsRecord.COUNT_TOTAL] }
+            (0 until count).map { byDay[from.plusDays(it.toLong())] }
+        }.getOrDefault(emptyList())
     }
 }
 
