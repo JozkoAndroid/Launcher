@@ -1663,12 +1663,10 @@
     <string name="abi_next_top">One grade cannot raise it</string>
     <string name="habits_sync_failed">Habits were not saved to Schoolhelp: %1$s</string>
     <!-- Round 46: below the first page of home -->
-    <string name="more_messages">Messages</string>
     <plurals name="more_new_messages">
         <item quantity="one">%d new message</item>
         <item quantity="other">%d new messages</item>
     </plurals>
-    <string name="more_no_messages">No new messages</string>
     <string name="more_health">Health</string>
     <string name="more_steps_of">of %1$s steps</string>
     <string name="more_sleep">Slept %1$d h %2$d min</string>
@@ -1689,11 +1687,10 @@
     <!-- Round 47: what home shows -->
     <string name="parts_title">What is on home</string>
     <string name="parts_edit">Choose what is here</string>
-    <string name="parts_brief">What the day brings, in a few sentences</string>
+    <string name="parts_brief">School, what to bring and the next test</string>
     <string name="parts_abi">Estimated grade and what you need to get</string>
-    <string name="parts_messages">Unread and from the last week, from Schoolhelp</string>
     <string name="parts_health">Steps, sleep and workouts from Samsung Health</string>
-    <string name="parts_habits">Days in a row and the last seven days</string>
+    <string name="parts_habits">How the last seven days were and what you got done</string>
     <string name="more_abi_link">Add the link from Abi-Stand</string>
     <!-- Round 48: how the day felt -->
     <string name="feel_tile">Day</string>
@@ -1715,7 +1712,6 @@
     <string name="feel_see_month">Month</string>
     <string name="feel_edit">Edit day</string>
     <string name="feel_change_today">Edit today</string>
-    <string name="feel_week">How the days were</string>
     <string name="feel_nothing_yet">Nothing entered yet</string>
     <string name="feel_good_of">Good days: %1$d of %2$d</string>
     <string name="feel_entered">Days entered: %1$d</string>
@@ -1740,4 +1736,13 @@
     <string name="span_day_before">Previous day</string>
     <string name="span_day_after">Next day</string>
     <string name="feel_add">Add a note</string>
+    <!-- Round 49: the short overview and the habits in small -->
+    <string name="short_until">Today school is until\u00A0%1$s.</string>
+    <string name="short_today">Today school is from\u00A0%1$s to\u00A0%2$s.</string>
+    <string name="short_tomorrow">Tomorrow school is from\u00A0%1$s to\u00A0%2$s.</string>
+    <string name="short_day">Next school day: %1$s, %2$s to %3$s.</string>
+    <string name="short_off">Free until\u00A0%1$s.</string>
+    <string name="short_test">Next test: %1$s, %2$s</string>
+    <string name="feel_good_short">%1$d of %2$d good</string>
+    <string name="habits_run_short">%1$d in a row</string>
 </resources>

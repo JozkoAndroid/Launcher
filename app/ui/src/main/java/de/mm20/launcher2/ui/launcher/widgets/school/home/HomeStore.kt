@@ -5,7 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 /** What home can show besides the first page's own things, in the order it is shown (round 47). */
-enum class HomePart { Brief, Abi, Messages, Health, Habits }
+enum class HomePart { Brief, Abi, Health, Habits }
 
 /** The home screen's own few settings (round 40), one state for home and the settings screen. */
 object HomeStore {
@@ -46,8 +46,8 @@ object HomeStore {
 
     /** A tablet lies on the desk and is not carried around: the day and the Abitur, no steps (user, round 47). */
     internal fun defaultParts(tablet: Boolean): Set<HomePart> =
-        if (tablet) setOf(HomePart.Brief, HomePart.Abi, HomePart.Messages, HomePart.Habits)
-        else setOf(HomePart.Messages, HomePart.Health, HomePart.Habits)
+        if (tablet) setOf(HomePart.Brief, HomePart.Abi, HomePart.Habits)
+        else setOf(HomePart.Brief, HomePart.Health, HomePart.Habits)
 
     fun show(context: Context, part: HomePart, on: Boolean) {
         val next = parts(context).value.orEmpty().let { if (on) it + part else it - part }

@@ -1527,14 +1527,12 @@
     <string name="abi_next_top">Viac sa jednou známkou nedá</string>
     <string name="habits_sync_failed">Návyky sa do Schoolhelpu neuložili: %1$s</string>
     <!-- Round 46: below the first page of home -->
-    <string name="more_messages">Správy</string>
     <plurals name="more_new_messages">
         <item quantity="one">%d nová správa</item>
         <item quantity="few">%d nové správy</item>
         <item quantity="many">%d novej správy</item>
         <item quantity="other">%d nových správ</item>
     </plurals>
-    <string name="more_no_messages">Žiadne nové správy</string>
     <string name="more_health">Zdravie</string>
     <string name="more_steps_of">z %1$s krokov</string>
     <string name="more_sleep">Spánok %1$d h %2$d min</string>
@@ -1557,11 +1555,10 @@
     <!-- Round 47: what home shows -->
     <string name="parts_title">Čo je na domove</string>
     <string name="parts_edit">Vybrať, čo tu je</string>
-    <string name="parts_brief">Čo prinesie deň, v pár vetách</string>
+    <string name="parts_brief">Škola, čo si vziať a najbližší test</string>
     <string name="parts_abi">Odhad známky a čo potrebuješ dostať</string>
-    <string name="parts_messages">Neprečítané a z posledného týždňa, zo Schoolhelpu</string>
     <string name="parts_health">Kroky, spánok a tréningy zo Samsung Health</string>
-    <string name="parts_habits">Dni za sebou a posledných sedem dní</string>
+    <string name="parts_habits">Aké boli posledné dni a čo si splnil</string>
     <string name="more_abi_link">Vložiť odkaz z Abi-Stand</string>
     <!-- Round 48: how the day felt -->
     <string name="feel_tile">Deň</string>
@@ -1583,7 +1580,6 @@
     <string name="feel_see_month">Mesiac</string>
     <string name="feel_edit">Upraviť deň</string>
     <string name="feel_change_today">Upraviť dnešok</string>
-    <string name="feel_week">Aké boli dni</string>
     <string name="feel_nothing_yet">Zatiaľ nič zapísané</string>
     <string name="feel_good_of">Dobré dni: %1$d z %2$d</string>
     <string name="feel_entered">Zapísané dni: %1$d</string>
@@ -1608,4 +1604,13 @@
     <string name="span_day_before">O deň skôr</string>
     <string name="span_day_after">O deň neskôr</string>
     <string name="feel_add">Pridať poznámku</string>
+    <!-- Round 49: the short overview and the habits in small -->
+    <string name="short_until">Dnes máš školu do\u00A0%1$s.</string>
+    <string name="short_today">Dnes máš školu od\u00A0%1$s do\u00A0%2$s.</string>
+    <string name="short_tomorrow">Zajtra máš školu od\u00A0%1$s do\u00A0%2$s.</string>
+    <string name="short_day">Ďalšia škola: %1$s, %2$s až %3$s.</string>
+    <string name="short_off">Voľno do\u00A0%1$s.</string>
+    <string name="short_test">Najbližší test: %1$s, %2$s</string>
+    <string name="feel_good_short">%1$d z %2$d dobrých</string>
+    <string name="habits_run_short">%1$d za sebou</string>
 </resources>

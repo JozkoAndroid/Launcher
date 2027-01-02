@@ -107,27 +107,21 @@ internal object HomeFrame {
         }
     }
 
-    /** Below the first page (round 46): invented messages, steps and ticks. */
+    /** Below the first page (round 46): invented steps and ticks. */
     @Composable
     fun More(now: LocalDateTime, log: de.mm20.launcher2.ui.launcher.widgets.school.habits.DayLog = emptyMap(), light: Boolean = false, parts: Set<HomePart> = HomeStore.defaultParts(false), abi: de.mm20.launcher2.schoolbrief.AbiState? = null, health: HomeHealth? = Health, problem: String? = null) = Theme(light) {
         val shade = if (light) Color.White else Color.Black
         Box(Modifier.fillMaxSize().background(shade.copy(alpha = 0.30f)))
-        fun chat(title: String, from: String, text: String, at: String, unread: Int) =
-            de.mm20.launcher2.schoolbrief.ChatLine(title, from, text, LocalDateTime.parse(at), unread)
         fun days(vararg ago: Long) = ago.map { day.minusDays(it) }.toSet()
         Column(Modifier.padding(horizontal = 8.dp).padding(top = 32.dp)) {
             HomeMore(
                 parts = parts, feed = feed, abi = abi,
-                chats = listOf(
-                    chat("Trieda", "Anna", "Berieme zajtra na fyziku aj zošit?", "2026-11-10T15:42", 2),
-                    chat("Ben", "Ben", "Dobre, vidíme sa o piatej", "2026-11-09T19:05", 0),
-                ),
                 health = health,
                 habits = listOf(
                     habits[1].copy(done = days(1, 2, 3, 4, 5)),
                     habits[0].copy(days = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY), done = days(0, 1, 5)),
                 ),
-                habitProblem = problem, now = now, onChats = {}, onHealth = {}, onHabits = {}, onBrief = {}, onAbi = {}, onEdit = {}, log = log,
+                habitProblem = problem, now = now, onHealth = {}, onHabits = {}, onBrief = {}, onAbi = {}, onEdit = {}, log = log, asks = true,
             )
         }
     }

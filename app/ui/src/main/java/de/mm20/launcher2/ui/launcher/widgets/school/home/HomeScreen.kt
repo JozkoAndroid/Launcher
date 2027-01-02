@@ -208,15 +208,13 @@ fun HomeScreen(minHeight: Dp, isFree: () -> Boolean = { true }, onPage: (SchoolP
             onCloseWarning = { HomeStore.close(context, it) },
         ),
     )
-    val chats by vm.chats.collectAsState()
     HomeMore(
         parts = if (HomeMoreRules.briefOnFirstPage(LocalConfiguration.current.screenWidthDp, minHeight)) parts - HomePart.Brief else parts,
         feed = feed, abi = if (HomePart.Abi in parts) homeAbi() else null,
-        chats = if (status == BriefStatus.NeedsLogin) emptyList() else chats,
         health = if (HomePart.Health in parts) homeHealth(cards, now.toLocalDate(), ctxVm::refresh) else null,
-        log = log, onDays = { sheets.open = HomeSheet.Days },
+        log = log, asks = asks,
         habits = list, habitProblem = HabitSync.lastProblem.collectAsState().value, now = now,
-        onChats = { Links.openSchoolhelp(context) }, onHealth = { ctxVm.open(ContextCard.Steps(0, 0)) }, onHabits = { sheets.open = HomeSheet.Habits },
+        onHealth = { ctxVm.open(ContextCard.Steps(0, 0)) }, onHabits = { sheets.open = HomeSheet.Habits(it) },
         onBrief = { sheets.open = HomeSheet.Brief }, onAbi = { sheets.open = HomeSheet.Abi }, onEdit = { sheets.open = HomeSheet.Parts },
     )
     HomeSheetHost(sheets)
@@ -288,9 +286,8 @@ internal fun HomeContent(
                 News(warning, settings, now, actions)
                 Spacer(Modifier.height(if (wide) 24.dp else 18.dp))
                 // The day in a few sentences, where a tablet has room for it: beside the moment, upright below it.
-                val overview: @Composable () -> Unit = {
-                    if (brief && feed != null && HomeMoreRules.briefOnFirstPage(LocalConfiguration.current.screenWidthDp, minHeight)) DayOverview(feed, content) { actions.onSheet(HomeSheet.Brief) }
-                }
+                val short = brief && feed != null && HomeMoreRules.briefOnFirstPage(LocalConfiguration.current.screenWidthDp, minHeight) && HomeMoreRules.short(feed, now) != null
+                val overview: @Composable () -> Unit = { if (short && feed != null) DayOverview(feed, now, content) { actions.onSheet(HomeSheet.Brief) } }
                 Row(Modifier.fillMaxWidth()) {
                     Column(Modifier.weight(1f)) {
                         if (feed != null && moment != null) {
@@ -307,9 +304,9 @@ internal fun HomeContent(
                             QuietRow(R.drawable.mood_24px, stringResource(R.string.feel_title_yesterday), content, dots = true) { actions.onSheet(HomeSheet.Feel(ask)) }
                         }
                         status()
-                        if (!columns) { Spacer(Modifier.height(if (brief) 32.dp else 0.dp)); overview() }
+                        if (!columns && short) { Spacer(Modifier.height(32.dp)); overview() }
                     }
-                    if (columns && brief) { Spacer(Modifier.width(48.dp)); Column(Modifier.weight(1f)) { overview() } }
+                    if (columns && short) { Spacer(Modifier.width(48.dp)); Column(Modifier.weight(1f)) { overview() } }
                 }
             }
             Column(Modifier.padding(top = 12.dp)) {
@@ -453,7 +450,7 @@ private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, wide:
             val (d, p) = HabitRules.month(m.habit, today)
             small = stringResource(R.string.moment_habit, d, p)
             title = m.habit.name
-            open = { actions.onSheet(HomeSheet.Habits) }
+            open = { actions.onSheet(HomeSheet.Habits(m.habit.id)) }
             action = stringResource(R.string.moment_habit_done) to { HabitStore.toggle(m.habit.id, today) }
         }
         is HomeMoment.Tomorrow -> {
@@ -621,18 +618,18 @@ private fun HabitRow(all: List<Habit>, today: LocalDate, content: Color, actions
     val onInk = if (content.luminance() > 0.5f) Color(0xFF16181C) else Color(0xFFF4F4F6)
     if (todays.isEmpty()) {
         QuietRow(R.drawable.task_alt_24px, stringResource(if (all.isEmpty()) R.string.habits_add else R.string.habits_rest_day), content) {
-            actions.onSheet(if (all.isEmpty()) HomeSheet.NewHabit else HomeSheet.Habits)
+            actions.onSheet(if (all.isEmpty()) HomeSheet.NewHabit else HomeSheet.Habits())
         }
         return
     }
     val shown = if (todays.size > 4) todays.take(3) else todays
     Row(Modifier.fillMaxWidth()) {
-        for (h in shown) Cell(h.name, content, { actions.onSheet(HomeSheet.Habits) }) { HabitKey(h, today, 46.dp, ink = content, onInk = onInk) }
+        for (h in shown) Cell(h.name, content, { actions.onSheet(HomeSheet.Habits(h.id)) }) { HabitKey(h, today, 46.dp, ink = content, onInk = onInk) }
         if (todays.size > 4) {
             val rest = todays.drop(3)
-            Cell(stringResource(R.string.home_habits_rest, rest.count { today in it.done }, rest.size), content, { actions.onSheet(HomeSheet.Habits) }) {
+            Cell(stringResource(R.string.home_habits_rest, rest.count { today in it.done }, rest.size), content, { actions.onSheet(HomeSheet.Habits(rest.first().id)) }) {
                 Box(
-                    Modifier.size(46.dp).clip(CircleShape).background(content.copy(alpha = 0.14f)).clickable(role = Role.Button) { actions.onSheet(HomeSheet.Habits) },
+                    Modifier.size(46.dp).clip(CircleShape).background(content.copy(alpha = 0.14f)).clickable(role = Role.Button) { actions.onSheet(HomeSheet.Habits(rest.first().id)) },
                     contentAlignment = Alignment.Center,
                 ) { Text("+${rest.size}", style = line(16, content, FontWeight.SemiBold)) }
             }

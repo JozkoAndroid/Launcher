@@ -74,7 +74,7 @@ class HomeScreenshotTest {
     /** Everything switched on, no link to Abi-Stand yet. */
     @Test
     fun more_all() = paparazzi.snapshot {
-        HomeFrame.More(at("2026-11-10T16:20"), parts = HomePart.entries.toSet() - HomePart.Messages - HomePart.Brief, log = de.mm20.launcher2.ui.launcher.widgets.school.pages.PagesFrame.log, abi = de.mm20.launcher2.schoolbrief.AbiState.NoLink)
+        HomeFrame.More(at("2026-11-10T16:20"), parts = HomePart.entries.toSet() - HomePart.Brief, log = de.mm20.launcher2.ui.launcher.widgets.school.pages.PagesFrame.log, abi = de.mm20.launcher2.schoolbrief.AbiState.NoLink)
     }
 
     @Test

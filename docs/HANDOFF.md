@@ -557,3 +557,14 @@ run the tests, then ask me for the device results of section 7 before changing g
   Habits and days sync one after the other, a problem with one does not stop the other. The days go to Schoolhelp only, not to the brief or the chat.
 - Left out on purpose: goals with a percent slider, three things of the week, a colour per mood. Counted goals ("3 z 12 kníh") would be the next step.
 - Not on a device yet: all of it. Schoolhelp V2 is announced, details to come; the data stays, only `SchoolhelpCall` would change.
+
+## Round 49: below the first page of home
+
+User's drawing on a Fold screenshot: messages out, habits changed to match round 48, every part with a border, no duplicates.
+
+- **Frame** (`Framed` in `HomeMore.kt`): one quiet outline with a faint fill, like the folders. Side by side both columns end at the same height.
+- **Messages part removed** (`HomePart.Messages` is gone, saved choices drop it). Unread messages come up under the date only; since that is their one place on home, they go before birthdays and name days.
+- **"Prehľad dňa" in short** (`HomeMoreRules.short`): when school is (or until when it is free), what to bring, and the next test within 30 days that home's list does not show. Not the brief's
+  sentences: those quote the tasks that are already above. A tap opens the whole brief. `ForkSetup` v21 switches it on. The tablet's first page uses the same one.
+- **Habits** = the habits page in small: "Deň" first, then each habit, one week of dots under shared weekdays, one sentence (`cheer`). `HomeSheet.Habits(chosen)`: every line, label and moment opens exactly its own page.
+- Not on a device yet: all of it.

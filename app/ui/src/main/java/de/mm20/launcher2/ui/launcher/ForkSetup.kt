@@ -32,7 +32,7 @@ import java.util.UUID
  */
 object ForkSetup : KoinComponent {
     private const val Prefs = "fork_setup"
-    private const val Version = 20
+    private const val Version = 21
 
     private val uiSettings: UiSettings by inject()
     private val gestureSettings: GestureSettings by inject()
@@ -139,6 +139,8 @@ object ForkSetup : KoinComponent {
             }
             // v20 (round 48, user: "I like the pop-up"): "Aký bol deň?" comes up in the evening. Its switch is on the habits page.
             if (from < 20) de.mm20.launcher2.ui.launcher.widgets.school.habits.DayStore.setAsks(context, true)
+            // v21 (round 49, user): below the first page the short overview takes the messages' place; those come up under the date when there are some.
+            if (from < 21) de.mm20.launcher2.ui.launcher.widgets.school.home.HomeStore.show(context, de.mm20.launcher2.ui.launcher.widgets.school.home.HomePart.Brief, true)
             // v4 (folders on home) is superseded by v8.
             // Fresh install (round 15, reinstall after a signing key change): the steps above only upgrade
             // older layouts (layoutHome ran for v8 phones only), so a new install got round 1's blocks.

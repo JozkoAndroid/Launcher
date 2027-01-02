@@ -111,9 +111,9 @@ object HomeRules {
         is ContextCard.Instagram -> 0
         is ContextCard.MobileData -> 1
         is ContextCard.Lunch -> 2
-        is ContextCard.Birthday -> 3
-        is ContextCard.NameDay -> 4
-        is ContextCard.Chats -> 5
+        is ContextCard.Chats -> 3 // since round 49 the only place on home that says it
+        is ContextCard.Birthday -> 4
+        is ContextCard.NameDay -> 5
         else -> 6
     }
 

@@ -1,5 +1,6 @@
 package de.mm20.launcher2.ui.launcher.widgets.school.home
 
+import de.mm20.launcher2.schoolbrief.BriefLogic
 import de.mm20.launcher2.schoolbrief.DayOff
 import de.mm20.launcher2.schoolbrief.Feed
 import de.mm20.launcher2.schoolbrief.SampleFeed
@@ -180,12 +181,28 @@ class HomeRulesTest {
     }
 
     @Test
-    fun messagesOfTheWeekAndEveryUnreadOne() {
-        val now = at("16:00")
-        fun c(title: String, days: Long, unread: Int = 0) = de.mm20.launcher2.schoolbrief.ChatLine(title, "Anna", "ahoj", now.minusDays(days), unread)
-        assertEquals(listOf("a", "b"), HomeMoreRules.chats(listOf(c("a", 20, 1), c("b", 2), c("old", 8)), now).map { it.title })
-        assertEquals("Anna: ahoj", HomeMoreRules.snippet(c("Trieda", 0)))
-        assertEquals("ahoj", HomeMoreRules.snippet(c("Anna", 0)))
+    fun theShortOverviewSaysOnlyWhatHomeDoesNot() {
+        val f = HomeFrame.feed
+        val tue = HomeFrame.day
+        // Tuesday afternoon: school until the last lesson, then the next day.
+        assertEquals(listOf(tue, "08:00", "15:35"), HomeMoreRules.short(f, tue.atTime(12, 0))!!.let { listOf(it.day, it.from, it.to) })
+        assertEquals(tue.plusDays(1), HomeMoreRules.short(f, tue.atTime(15, 35))!!.day)
+        // Friday evening: Monday. In the holidays: until when, and the first day after.
+        assertEquals(tue.plusDays(6), HomeMoreRules.short(f, tue.plusDays(3).atTime(18, 0))!!.day)
+        val off = HomeMoreRules.short(f, java.time.LocalDateTime.parse("2026-12-29T10:00"))!!
+        assertEquals(java.time.LocalDate.parse("2027-01-06") to java.time.LocalDate.parse("2027-01-07"), off.offUntil to off.day)
+        // The test that home's own list can show is not said again; the one further down is.
+        val listed = BriefLogic.visibleTasks(f.tasks, tue).take(HomeRules.MaxTasks + 1).map { it.task.id }
+        val test = HomeMoreRules.short(f, tue.atTime(12, 0))!!.test!!
+        assertTrue(test.first.id !in listed && test.first.kind == SchoolTask.Test)
+        assertNull(HomeMoreRules.short(f.copy(tasks = emptyList(), timetable = emptyMap()), tue.atTime(12, 0)))
+    }
+
+    @Test
+    fun messagesComeBeforeBirthdays() {
+        val s = ContextSettings()
+        val cards = listOf(ContextCard.NameDay(listOf("Ema"), "Ema", 1), ContextCard.Chats(2))
+        assertEquals(cards[1], HomeRules.warning(cards, HomeFrame.day.atTime(16, 0), s, emptySet())?.first)
     }
 
     @Test
@@ -197,7 +214,7 @@ class HomeRulesTest {
     @Test
     fun theTabletShowsTheDayAndTheAbiturInsteadOfSteps() {
         val tablet = HomeStore.defaultParts(true)
-        assertEquals(setOf(HomePart.Brief, HomePart.Abi, HomePart.Messages, HomePart.Habits), tablet)
-        assertEquals(setOf(HomePart.Messages, HomePart.Health, HomePart.Habits), HomeStore.defaultParts(false))
+        assertEquals(setOf(HomePart.Brief, HomePart.Abi, HomePart.Habits), tablet)
+        assertEquals(setOf(HomePart.Brief, HomePart.Health, HomePart.Habits), HomeStore.defaultParts(false))
     }
 }

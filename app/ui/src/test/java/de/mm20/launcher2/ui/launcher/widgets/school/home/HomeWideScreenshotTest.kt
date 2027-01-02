@@ -44,5 +44,8 @@ class HomeFoldScreenshotTest {
     fun more() = paparazzi.snapshot { HomeFrame.More(LocalDateTime.parse("2026-11-10T16:20")) }
 
     @Test
+    fun more_days() = paparazzi.snapshot { HomeFrame.More(LocalDateTime.parse("2026-11-10T16:20"), log = PagesFrame.log) }
+
+    @Test
     fun fold() = paparazzi.snapshot { HomeFrame.Home(LocalDateTime.parse("2026-11-10T16:20"), dock = 7) }
 }

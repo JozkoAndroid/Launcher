@@ -83,10 +83,9 @@ object DayRequest {
 sealed interface HomeSheet {
     data object Brief : HomeSheet
     data object Add : HomeSheet
-    data object Habits : HomeSheet
+    /** The habits page; [chosen] = the habit it opens on, or `DayTile` for how the days felt. */
+    data class Habits(val chosen: String? = null) : HomeSheet
     data object NewHabit : HomeSheet
-    /** The habits page, open on how the days felt (round 48). */
-    data object Days : HomeSheet
     /** "Aký bol deň?"; [auto] = it came up by itself. */
     data class Feel(val day: java.time.LocalDate, val auto: Boolean = false) : HomeSheet
     /** What home shows. */
@@ -125,8 +124,7 @@ private val SheetsSaver = androidx.compose.runtime.saveable.listSaver<HomeSheets
             HomeSheet.CloseDay -> "close" to null
             HomeSheet.Abi -> "abi" to null
             is HomeSheet.Meeting -> "docs" to o.id
-            HomeSheet.Habits -> "habits" to null
-            HomeSheet.Days -> "days" to null
+            is HomeSheet.Habits -> "habits" to o.chosen
             is HomeSheet.Feel -> "feel" to o.day.toString()
             else -> "" to null
         }
@@ -142,8 +140,7 @@ private val SheetsSaver = androidx.compose.runtime.saveable.listSaver<HomeSheets
                 "close" -> HomeSheet.CloseDay
                 "abi" -> HomeSheet.Abi
                 "docs" -> HomeSheet.Meeting(arg)
-                "habits" -> HomeSheet.Habits
-                "days" -> HomeSheet.Days
+                "habits" -> HomeSheet.Habits(arg)
                 "feel" -> arg?.let { HomeSheet.Feel(java.time.LocalDate.parse(it)) }
                 else -> null
             }
@@ -159,18 +156,17 @@ fun HomeSheetHost(sheets: HomeSheets) {
     val startFocus = rememberFocusStarter()
     // Home closes the sheets too; full pages do it themselves, with their animation.
     androidx.compose.runtime.LaunchedEffect(sheets) {
-        PageVeil.home.collect { if (sheets.open !is HomeSheet.Page && sheets.open != HomeSheet.Habits && sheets.open != HomeSheet.Days) sheets.open = null }
+        PageVeil.home.collect { if (sheets.open !is HomeSheet.Page && sheets.open !is HomeSheet.Habits) sheets.open = null }
     }
     when (val s = sheets.open) {
         null -> {}
         HomeSheet.Add -> AddEventSheet(onDismiss = close)
-        HomeSheet.Habits -> HabitsFull(onClose = close)
-        HomeSheet.Days -> HabitsFull(chosen = de.mm20.launcher2.ui.launcher.widgets.school.habits.DayTile, onClose = close)
+        is HomeSheet.Habits -> HabitsFull(chosen = s.chosen, onClose = close)
         is HomeSheet.Feel -> de.mm20.launcher2.ui.launcher.widgets.school.habits.DaySheet(
             s.day, s.auto,
             // Tonight's question is the first part of closing the day, so it leads there (user: "put into one").
             next = if (s.day == java.time.LocalDateTime.now().minusHours(4).toLocalDate()) stringResource(R.string.close_title) to { sheets.open = HomeSheet.CloseDay }
-            else stringResource(R.string.feel_see_month) to { sheets.open = HomeSheet.Days },
+            else stringResource(R.string.feel_see_month) to { sheets.open = HomeSheet.Habits(de.mm20.launcher2.ui.launcher.widgets.school.habits.DayTile) },
             onDismiss = close,
         )
         HomeSheet.NewHabit -> HabitsFull(adding = true, onClose = close)
@@ -256,7 +252,7 @@ fun FunctionsSection(query: String, onPage: (SchoolPage) -> Unit) {
             "abi" -> sheets.open = HomeSheet.Abi
             "docs" -> sheets.open = HomeSheet.Meeting()
             "ask" -> { DayRequest.mode.value = DayBarMode.Ask; onPage(SchoolPage.Day) }
-            "habits" -> sheets.open = HomeSheet.Habits
+            "habits" -> sheets.open = HomeSheet.Habits()
             "brief" -> sheets.open = HomeSheet.Brief
             "add" -> sheets.open = HomeSheet.Add
             "widgets" -> onPage(SchoolPage.Widgets)

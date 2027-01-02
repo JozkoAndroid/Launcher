@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.health.connect.client.PermissionController
-import de.mm20.launcher2.schoolbrief.ChatLine
 import de.mm20.launcher2.ui.R
 import de.mm20.launcher2.ui.launcher.widgets.school.SchoolFonts
 import de.mm20.launcher2.ui.launcher.widgets.school.SchoolTokens
@@ -70,10 +70,14 @@ import de.mm20.launcher2.schoolbrief.Feed
 import de.mm20.launcher2.ui.launcher.widgets.school.pages.Dots
 import de.mm20.launcher2.ui.launcher.widgets.school.pages.goalText
 import de.mm20.launcher2.ui.launcher.widgets.school.pages.problemText
-import de.mm20.launcher2.ui.launcher.widgets.school.updatedTime
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.DayLog
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.DayRules
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.MoodDot
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.DayTile
+import de.mm20.launcher2.ui.launcher.widgets.school.bringList
+import de.mm20.launcher2.ui.launcher.widgets.school.dueLabel
+import de.mm20.launcher2.ui.launcher.widgets.school.lessonsOn
+import de.mm20.launcher2.schoolbrief.SchoolTask
 import org.koin.compose.koinInject
 import java.time.OffsetDateTime
 import java.time.LocalDate
@@ -123,25 +127,18 @@ private fun hasSamsungHealth(context: Context) =
  */
 @Composable
 internal fun HomeMore(
-    parts: Set<HomePart>, feed: Feed?, abi: AbiState?, chats: List<ChatLine>, health: HomeHealth?, habits: List<Habit>, habitProblem: String?, now: LocalDateTime,
-    onChats: () -> Unit, onHealth: () -> Unit, onHabits: () -> Unit, onBrief: () -> Unit, onAbi: () -> Unit, onEdit: () -> Unit,
-    log: DayLog = emptyMap(), onDays: () -> Unit = {},
+    parts: Set<HomePart>, feed: Feed?, abi: AbiState?, health: HomeHealth?, habits: List<Habit>, habitProblem: String?, now: LocalDateTime,
+    onHealth: () -> Unit, onHabits: (String) -> Unit, onBrief: () -> Unit, onAbi: () -> Unit, onEdit: () -> Unit,
+    log: DayLog = emptyMap(), asks: Boolean = false,
 ) {
     val content = schoolContentColor()
     val wide = LocalConfiguration.current.screenWidthDp >= 600
     val today = now.toLocalDate()
-    fun part(p: HomePart): (@Composable () -> Unit)? = if (p !in parts) null else when (p) {
-        HomePart.Brief -> feed?.let { f -> { DayOverview(f, content, onBrief) } }
-        HomePart.Abi -> abi?.let { a -> { Abi(a, content, onAbi) } }
-        HomePart.Messages -> if (chats.isEmpty()) null else ({ Messages(chats, now, content, onChats) })
-        HomePart.Health -> health?.let { h -> { Health(h, content, onHealth) } }
-        HomePart.Habits -> {
-            val felt = log.any { (d, e) -> e.mood > 0 && d > today.minusDays(7) }
-            if (habits.isEmpty() && !felt) null else ({
-                if (felt) { Days(log, today, content, onDays); if (habits.isNotEmpty()) Spacer(Modifier.height(28.dp)) }
-                if (habits.isNotEmpty()) Habits(habits, habitProblem, today, content, onHabits)
-            })
-        }
+    fun part(p: HomePart): (@Composable (Modifier) -> Unit)? = if (p !in parts) null else when (p) {
+        HomePart.Brief -> feed?.takeIf { HomeMoreRules.short(it, now) != null }?.let { f -> { DayOverview(f, now, content, it, onBrief) } }
+        HomePart.Abi -> abi?.let { a -> { Framed(content, it, onAbi) { Abi(a, content) } } }
+        HomePart.Health -> health?.let { h -> { Health(h, content, it, onHealth) } }
+        HomePart.Habits -> if (habits.isEmpty() && !asks && log.isEmpty()) null else ({ Habits(habits, log, asks, habitProblem, today, content, it, onHabits) })
     }
     CompositionLocalProvider(LocalContentColor provides content) {
         Column(Modifier.fillMaxWidth().padding(horizontal = if (wide) 32.dp else 16.dp).padding(top = 20.dp, bottom = 16.dp)) {
@@ -149,10 +146,11 @@ internal fun HomeMore(
             val (b, a) = HomePart.entries.partition { it in right }.let { (r, l) -> r.sortedDescending().mapNotNull(::part) to l.mapNotNull(::part) }
             // One side alone gets the whole width's first half, not a hole next to it.
             val sides = listOf(a, b).filter { it.isNotEmpty() }
-            if (wide) Row(Modifier.fillMaxWidth()) {
-                Column(Modifier.weight(1f)) { Stack(sides.getOrNull(0).orEmpty()) }
-                Spacer(Modifier.width(48.dp))
-                Column(Modifier.weight(1f)) { Stack(sides.getOrNull(1).orEmpty()) }
+            // Both sides end at the same height.
+            if (wide) Row(Modifier.fillMaxWidth().height(androidx.compose.foundation.layout.IntrinsicSize.Max)) {
+                Column(Modifier.weight(1f)) { Stack(sides.getOrNull(0).orEmpty(), Modifier.weight(1f)) }
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) { Stack(sides.getOrNull(1).orEmpty(), Modifier.weight(1f)) }
             } else Stack(a)
             Box(Modifier.fillMaxWidth().padding(top = if (sides.isEmpty()) 0.dp else 20.dp), contentAlignment = Alignment.Center) {
                 QuietText(stringResource(R.string.parts_edit), content, onEdit)
@@ -162,9 +160,20 @@ internal fun HomeMore(
 }
 
 @Composable
-private fun Stack(parts: List<@Composable () -> Unit>) = parts.forEachIndexed { i, p ->
-    if (i > 0) Spacer(Modifier.height(28.dp))
-    p()
+private fun Stack(parts: List<@Composable (Modifier) -> Unit>, last: Modifier = Modifier) = parts.forEachIndexed { i, p ->
+    if (i > 0) Spacer(Modifier.height(16.dp))
+    p(if (i == parts.lastIndex) last else Modifier)
+}
+
+/** Every part has the same quiet frame (round 49, user: "they should all get some kind of border"), made like the folders. */
+@Composable
+private fun Framed(content: Color, modifier: Modifier = Modifier, onOpen: (() -> Unit)? = null, inside: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit) {
+    val shape = RoundedCornerShape(28.dp)
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(content.copy(alpha = 0.08f)).border(1.dp, content.copy(alpha = 0.24f), shape)
+            .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier).padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp),
+        content = inside,
+    )
 }
 
 @Composable
@@ -177,23 +186,39 @@ private fun Head(text: String, content: Color, end: @Composable () -> Unit = {})
 
 // ----------------------------------------------------------------------------------- day and Abitur
 
-/** The brief's sentences without its news (no news on home, round 43); a tap opens all of it. */
+/**
+ * The short "Prehľad dňa": when school is, what to bring, and the next test that is not in the list above (round 49,
+ * user: "make sure it doesn't duplicate the tasks"). The brief's own sentences are almost only those tasks; a tap opens them.
+ */
 @Composable
-internal fun DayOverview(f: Feed, content: Color, onOpen: () -> Unit) {
-    if (f.brief.isBlank()) return
-    val wide = LocalConfiguration.current.screenWidthDp >= 600
+internal fun DayOverview(f: Feed, now: LocalDateTime, content: Color, modifier: Modifier = Modifier, onOpen: () -> Unit) {
+    val s = HomeMoreRules.short(f, now) ?: return
+    val locale = LocalConfiguration.current.locales[0]
+    val today = now.toLocalDate()
     val stale = BriefLogic.isStale(f, OffsetDateTime.now()) && !LocalInspectionMode.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onOpen)) {
+    Framed(content, modifier, onOpen) {
         Head(stringResource(R.string.brief_title), content) {
-            Text(
-                listOfNotNull(stringResource(R.string.school_stale).takeIf { stale }, updatedTime(f)).joinToString(" · "),
-                style = line(14, content), color = content.copy(alpha = 0.78f), maxLines = 1,
-            )
+            if (stale) Text(stringResource(R.string.school_stale), style = line(14, content), color = content.copy(alpha = 0.78f), maxLines = 1)
         }
-        Text(
-            f.brief, style = SchoolFonts.serifDisplay(if (wide) 22 else 20).copy(lineHeight = if (wide) 32.sp else 30.sp, shadow = wallpaperShadow(content)),
-            color = content.copy(alpha = if (stale) 0.78f else 1f), maxLines = if (wide) 6 else 8, overflow = TextOverflow.Ellipsis,
+        val first = s.day?.let { d ->
+            val far = today.until(d, java.time.temporal.ChronoUnit.DAYS)
+            when {
+                far == 0L && now.toLocalTime().toString() < s.from -> stringResource(R.string.short_today, s.from, s.to)
+                far == 0L -> stringResource(R.string.short_until, s.to)
+                far == 1L -> stringResource(R.string.short_tomorrow, s.from, s.to)
+                else -> stringResource(R.string.short_day, d.format(DateTimeFormatter.ofPattern(if (far < 7) "EEEE" else "EEEE d.\u00A0MMMM", locale)), s.from, s.to)
+            }
+        }
+        val off = s.offUntil?.let { stringResource(R.string.short_off, it.format(DateTimeFormatter.ofPattern("d.\u00A0MMMM", locale))) }
+        if (off != null || first != null) Text(
+            listOfNotNull(off, first).joinToString(" "),
+            style = SchoolFonts.serifDisplay(21).copy(lineHeight = 29.sp, shadow = wallpaperShadow(content)), color = content.copy(alpha = if (stale) 0.78f else 1f),
         )
+        val rest = listOfNotNull(
+            s.day?.let { bringList(lessonsOn(f, it)) }?.let { stringResource(R.string.myday_bring, it) },
+            s.test?.let { stringResource(R.string.short_test, it.first.title, dueLabel(it.second, today, null)) },
+        )
+        for (l in rest) Text(l, style = line(16, content), color = content.copy(alpha = 0.9f), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
@@ -207,17 +232,17 @@ internal fun homeAbi(): AbiState {
 
 /** The estimate, how far it is to the next tenth, and the one grade that matters most now. */
 @Composable
-private fun Abi(state: AbiState, content: Color, onOpen: () -> Unit) {
+private fun Abi(state: AbiState, content: Color) {
     val locale = LocalConfiguration.current.locales[0]
     Head(stringResource(R.string.abi_title), content)
     val f = when (state) {
         is AbiState.Loaded -> state.forecast
-        AbiState.NoLink -> { QuietRow(R.drawable.trophy_24px, stringResource(R.string.more_abi_link), content, onClick = onOpen); return }
-        AbiState.Loading -> { QuietRow(R.drawable.trophy_24px, stringResource(R.string.abi_loading), content, onClick = onOpen); return }
-        is AbiState.Failed -> { QuietRow(R.drawable.trophy_24px, problemText(state.problem), content, onClick = onOpen); return }
+        AbiState.NoLink -> { Quiet(R.drawable.trophy_24px, stringResource(R.string.more_abi_link), content); return }
+        AbiState.Loading -> { Quiet(R.drawable.trophy_24px, stringResource(R.string.abi_loading), content); return }
+        is AbiState.Failed -> { Quiet(R.drawable.trophy_24px, problemText(state.problem), content); return }
     }
     fun grade(points: Int) = if (points < AbiRules.PassPoints) "-" else String.format(locale, "%.1f", AbiRules.grade(points))
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onOpen)) {
+    Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(grade(f.points), style = SchoolFonts.display(72).merge(SchoolTokens.Tabular).copy(shadow = wallpaperShadow(content)), maxLines = 1, softWrap = false)
             Spacer(Modifier.width(20.dp))
@@ -238,20 +263,36 @@ private fun Abi(state: AbiState, content: Color, onOpen: () -> Unit) {
     }
 }
 
-// --------------------------------------------------------------------------------------- messages
+// ------------------------------------------------------------------------------------------ rules
 
 internal object HomeMoreRules {
-    const val MaxChats = 3
-
     /** Beside the moment on a tablet lying flat, below it on one held upright; elsewhere the brief is further down. */
     fun briefOnFirstPage(widthDp: Int, minHeight: androidx.compose.ui.unit.Dp) = widthDp >= 1000 || (widthDp >= 600 && minHeight >= 960.dp)
 
-    /** Unread ones, then what was written in the last week. */
-    fun chats(all: List<ChatLine>, now: LocalDateTime): List<ChatLine> =
-        all.filter { it.unread > 0 || (it.at != null && it.at!!.isAfter(now.minusDays(7))) }.take(MaxChats)
+    /** [day] = the school day it is about, [from] to [to]; [offUntil] = today is a day off, the last one; [test] = not in home's own list. */
+    data class Short(val day: LocalDate?, val from: String, val to: String, val offUntil: LocalDate?, val test: Pair<SchoolTask, LocalDate>?)
 
-    /** Who wrote it, where that is not clear from the title. */
-    fun snippet(c: ChatLine): String = if (c.from != null && c.from != c.title) "${c.from}: ${c.text}" else c.text
+    /** Null = nothing is known. Home lists up to three things and one as the moment: a test among those is not said again. */
+    fun short(f: Feed, now: LocalDateTime): Short? {
+        val today = now.toLocalDate()
+        val day = (0L..70L).map { today.plusDays(it) }.firstOrNull { d ->
+            val l = lessonsOn(f, d)
+            l.isNotEmpty() && (d != today || l.maxOf { it.end } > now.toLocalTime().toString())
+        }
+        val lessons = day?.let { lessonsOn(f, it) }.orEmpty()
+        val off = f.daysOff.firstOrNull { !today.isBefore(LocalDate.parse(it.start)) && !today.isAfter(LocalDate.parse(it.end)) }?.let { LocalDate.parse(it.end) }
+        val listed = BriefLogic.visibleTasks(f.tasks, today).take(HomeRules.MaxTasks + 1).map { it.task.id }
+        // Further ahead than home's list looks: a test needs the time.
+        val test = f.tasks.filter { it.kind == SchoolTask.Test && !it.done && it.id !in listed }
+            .mapNotNull { t -> runCatching { LocalDate.parse(t.due) }.getOrNull()?.takeIf { it >= today && it <= today.plusDays(30) }?.let { t to it } }.minByOrNull { it.second }
+        if (day == null && off == null && test == null) return null
+        return Short(day, lessons.minOfOrNull { it.start }.orEmpty(), lessons.maxOfOrNull { it.end }.orEmpty(), off, test)
+    }
+
+    /** The habit whose next tick brings most: one still open today, the longest run first. */
+    fun cheer(habits: List<Habit>, today: LocalDate): Habit? =
+        habits.filter { HabitRules.isPlanned(it, today) && today !in it.done }.maxByOrNull { HabitRules.streak(it, today) }
+            ?: habits.filter { HabitRules.streak(it, today) > 0 }.maxByOrNull { HabitRules.streak(it, today) }
 
     /** The height of a day's bar, 0..1: the goal is at 0.8 unless a day went higher. */
     fun bars(days: List<Long?>, goal: Long): List<Float?> {
@@ -261,132 +302,137 @@ internal object HomeMoreRules {
 }
 
 @Composable
-private fun Messages(all: List<ChatLine>, now: LocalDateTime, content: Color, onOpen: () -> Unit) {
-    val shown = HomeMoreRules.chats(all, now)
-    val onInk = if (content.luminance() > 0.5f) Color(0xFF16181C) else Color(0xFFF4F4F6)
-    Head(stringResource(R.string.more_messages), content)
-    if (shown.isEmpty()) {
-        QuietRow(R.drawable.chat_24px, stringResource(R.string.more_no_messages), content, onClick = onOpen)
-        return
-    }
-    for (c in shown) {
-        Hairline(content)
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 64.dp).clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onOpen),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(c.title, style = line(16, content, if (c.unread > 0) FontWeight.SemiBold else FontWeight.Normal), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                val text = HomeMoreRules.snippet(c)
-                if (text.isNotBlank()) Text(text, style = line(14, content), color = content.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Spacer(Modifier.width(12.dp))
-            c.at?.let {
-                val today = it.toLocalDate() == now.toLocalDate()
-                Text(it.format(DateTimeFormatter.ofPattern(if (today) "H:mm" else "d.\u00A0M.")), style = line(14, content), color = content.copy(alpha = 0.78f), maxLines = 1)
-            }
-            if (c.unread > 0) {
-                Spacer(Modifier.width(10.dp))
-                Box(Modifier.heightIn(min = 24.dp).widthIn(min = 24.dp).clip(CircleShape).background(content).padding(horizontal = 7.dp), contentAlignment = Alignment.Center) {
-                    Text("${c.unread}", style = line(13, content, FontWeight.SemiBold).copy(shadow = null), color = onInk, maxLines = 1)
-                }
-            }
-        }
-    }
+private fun Quiet(icon: Int, text: String, content: Color) = Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+    androidx.compose.material3.Icon(androidx.compose.ui.res.painterResource(icon), null, tint = content.copy(alpha = 0.86f), modifier = Modifier.size(24.dp))
+    Spacer(Modifier.width(14.dp))
+    Text(text, style = line(16, content), maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
 }
 
 // ----------------------------------------------------------------------------------------- health
 
 @Composable
-private fun Health(h: HomeHealth, content: Color, onOpen: () -> Unit) {
+private fun Health(h: HomeHealth, content: Color, modifier: Modifier, onOpen: () -> Unit) {
     val nf = java.text.NumberFormat.getIntegerInstance(LocalConfiguration.current.locales[0])
     val accent = schoolAccent(content)
     val nothing = h.steps == null && h.sleepMinutes == null && h.workouts == null
-    Head(stringResource(R.string.more_health), content) {
-        if (!nothing) h.onAllow?.let { QuietText(stringResource(if (h.steps == null) R.string.more_allow_steps else R.string.more_allow_sleep), content, it) }
-    }
-    if (nothing) {
-        QuietRow(R.drawable.directions_walk_24px, stringResource(R.string.more_allow_all), content) { h.onAllow?.invoke() }
-        return
-    }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onOpen)) {
-        if (h.steps != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-            Column(Modifier.weight(1f)) {
-                Text(nf.format(h.steps), style = SchoolFonts.display(44).copy(shadow = wallpaperShadow(content)), maxLines = 1)
-                Text(stringResource(R.string.more_steps_of, nf.format(h.goal)), style = line(14, content), color = content.copy(alpha = 0.78f), maxLines = 1)
-            }
-            Spacer(Modifier.width(16.dp))
-            // The week in bars, today in the accent, the goal as a line across.
-            val bars = HomeMoreRules.bars(h.before + h.steps, h.goal)
-            val goalAt = HomeMoreRules.bars(h.before + h.steps + h.goal, h.goal).last()!!
-            Canvas(Modifier.width(132.dp).height(64.dp)) {
-                val w = 10.dp.toPx()
-                val gap = if (bars.size > 1) (size.width - w * bars.size) / (bars.size - 1) else 0f
-                val y = size.height * (1f - goalAt)
-                drawLine(content.copy(alpha = 0.3f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
-                bars.forEachIndexed { i, f ->
-                    val tall = (size.height * (f ?: 0f)).coerceAtLeast(3.dp.toPx())
-                    drawRoundRect(
-                        if (i == bars.lastIndex) accent else content.copy(alpha = if (f == null) 0.24f else 0.62f),
-                        topLeft = Offset(i * (w + gap), size.height - tall), size = Size(w, tall), cornerRadius = CornerRadius(minOf(w, tall) / 2),
-                    )
+    Framed(content, modifier, if (nothing) h.onAllow else onOpen) {
+        Head(stringResource(R.string.more_health), content) {
+            if (!nothing) h.onAllow?.let { QuietText(stringResource(if (h.steps == null) R.string.more_allow_steps else R.string.more_allow_sleep), content, it) }
+        }
+        if (nothing) {
+            Quiet(R.drawable.directions_walk_24px, stringResource(R.string.more_allow_all), content)
+        } else {
+            if (h.steps != null) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Column(Modifier.weight(1f)) {
+                    Text(nf.format(h.steps), style = SchoolFonts.display(44).copy(shadow = wallpaperShadow(content)), maxLines = 1)
+                    Text(stringResource(R.string.more_steps_of, nf.format(h.goal)), style = line(14, content), color = content.copy(alpha = 0.78f), maxLines = 1)
+                }
+                Spacer(Modifier.width(16.dp))
+                // The week in bars, today in the accent, the goal as a line across.
+                val bars = HomeMoreRules.bars(h.before + h.steps, h.goal)
+                val goalAt = HomeMoreRules.bars(h.before + h.steps + h.goal, h.goal).last()!!
+                Canvas(Modifier.width(132.dp).height(64.dp)) {
+                    val w = 10.dp.toPx()
+                    val gap = if (bars.size > 1) (size.width - w * bars.size) / (bars.size - 1) else 0f
+                    val y = size.height * (1f - goalAt)
+                    drawLine(content.copy(alpha = 0.3f), Offset(0f, y), Offset(size.width, y), strokeWidth = 1.dp.toPx())
+                    bars.forEachIndexed { i, f ->
+                        val tall = (size.height * (f ?: 0f)).coerceAtLeast(3.dp.toPx())
+                        drawRoundRect(
+                            if (i == bars.lastIndex) accent else content.copy(alpha = if (f == null) 0.24f else 0.62f),
+                            topLeft = Offset(i * (w + gap), size.height - tall), size = Size(w, tall), cornerRadius = CornerRadius(minOf(w, tall) / 2),
+                        )
+                    }
                 }
             }
+            val rest = listOfNotNull(
+                h.sleepMinutes?.let { stringResource(R.string.more_sleep, it / 60, it % 60) },
+                h.workouts?.let { pluralStringResource(R.plurals.more_workouts, it, it) },
+            )
+            // One line each: in half a Fold both together broke in the middle of "7 dní".
+            rest.forEachIndexed { i, l -> Text(l, style = line(16, content), modifier = Modifier.padding(top = if (i == 0 && h.steps != null) 14.dp else if (i > 0) 4.dp else 0.dp)) }
         }
-        val rest = listOfNotNull(
-            h.sleepMinutes?.let { stringResource(R.string.more_sleep, it / 60, it % 60) },
-            h.workouts?.let { pluralStringResource(R.plurals.more_workouts, it, it) },
-        )
-        if (rest.isNotEmpty()) Text(rest.joinToString(" · "), style = line(16, content), modifier = Modifier.padding(top = if (h.steps != null) 14.dp else 0.dp, bottom = 4.dp))
     }
 }
 
 // ----------------------------------------------------------------------------------------- habits
 
-/** Per habit: how many in a row, the last seven days, and what the next tick brings. */
+/**
+ * The habits page in small (round 49, user: "so it matches this new thing"): the same first line "Deň", the same dots,
+ * one week over all of them. A line opens exactly that line's page.
+ */
 @Composable
-private fun Habits(habits: List<Habit>, problem: String?, today: LocalDate, content: Color, onOpen: () -> Unit) {
-    Head(stringResource(R.string.habits_title), content)
-    habits.forEachIndexed { i, h ->
-        if (i > 0) Spacer(Modifier.height(18.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onOpen)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${HabitRules.streak(h, today)}", style = SchoolFonts.display(44).copy(shadow = wallpaperShadow(content)), maxLines = 1,
-                    modifier = Modifier.widthIn(min = 52.dp),
-                )
-                Spacer(Modifier.width(8.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(h.name, style = line(17, content, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(pushText(HabitRules.push(h, today)), style = line(14, content), color = content.copy(alpha = 0.86f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun Habits(habits: List<Habit>, log: DayLog, asks: Boolean, problem: String?, today: LocalDate, content: Color, modifier: Modifier, onOpen: (String) -> Unit) {
+    val locale = LocalConfiguration.current.locales[0]
+    val accent = schoolAccent(content)
+    val m = homeMoodInk(content)
+    val week = (6L downTo 0L).map { today.minusDays(it) }
+    Framed(content, modifier) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.habits_title), style = line(14, content, FontWeight.SemiBold), color = content.copy(alpha = 0.78f), modifier = Modifier.weight(1f), maxLines = 1)
+            for (d in week) Text(
+                HabitRules.shortDay(d.dayOfWeek, locale), style = line(12, content, if (d == today) FontWeight.SemiBold else FontWeight.Normal),
+                color = content.copy(alpha = if (d == today) 1f else 0.72f), maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.width(WeekCell),
+            )
+        }
+        if (asks || log.isNotEmpty()) {
+            val first = DayRules.first(log)
+            val (good, all) = DayRules.good(log) { it > today.minusDays(7) && it <= today }
+            Line(stringResource(R.string.feel_tile), if (all > 0) stringResource(R.string.feel_good_short, good, all) else null, content, { onOpen(DayTile) }) {
+                for (d in week) {
+                    val mood = DayRules.entry(log, d)?.mood ?: 0
+                    Box(Modifier.width(WeekCell), contentAlignment = Alignment.Center) {
+                        when {
+                            mood > 0 -> MoodDot(mood, 22.dp, m)
+                            d == today -> WeekDot(DayState.Open, content, accent)
+                            first != null && d > first -> WeekDot(DayState.Missed, content, accent)
+                            else -> WeekDot(DayState.Before, content, accent)
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Week(h, today, content)
         }
-    }
-    if (!problem.isNullOrEmpty()) Text(
-        stringResource(R.string.habits_sync_failed, problem), style = line(14, content), color = content.copy(alpha = 0.78f), modifier = Modifier.padding(top = 16.dp),
-    )
-}
-
-/** The last seven days as they felt, above the habits' own weeks. */
-@Composable
-private fun Days(log: DayLog, today: LocalDate, content: Color, onOpen: () -> Unit) {
-    val locale = LocalConfiguration.current.locales[0]
-    val m = homeMoodInk(content)
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onOpen)) {
-        Head(stringResource(R.string.feel_week), content)
-        Row(Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(top = 6.dp)) {
-            for (ago in 6L downTo 0L) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                val day = today.minusDays(ago)
-                MoodDot(DayRules.entry(log, day)?.mood ?: 0, 28.dp, m)
-                Text(
-                    HabitRules.shortDay(day.dayOfWeek, locale), style = line(12, content, if (ago == 0L) FontWeight.SemiBold else FontWeight.Normal),
-                    color = content.copy(alpha = if (ago == 0L) 1f else 0.72f), maxLines = 1, modifier = Modifier.padding(top = 4.dp),
-                )
+        for (h in habits) {
+            val run = HabitRules.streak(h, today)
+            Line(h.name, if (run > 0) stringResource(R.string.habits_run_short, run) else null, content, { onOpen(h.id) }) {
+                for ((_, state) in HabitRules.week(h, today)) Box(Modifier.width(WeekCell), contentAlignment = Alignment.Center) { WeekDot(state, content, accent) }
             }
         }
+        // Beside taller cards the sentence stays at the bottom edge.
+        Spacer(Modifier.weight(1f))
+        HomeMoreRules.cheer(habits, today)?.let { h ->
+            Text("${h.name}: ${pushText(HabitRules.push(h, today)).replaceFirstChar { it.lowercase(locale) }}", style = line(14, content), color = content.copy(alpha = 0.86f), modifier = Modifier.padding(top = 10.dp))
+        }
+        if (!problem.isNullOrEmpty()) Text(
+            stringResource(R.string.habits_sync_failed, problem), style = line(14, content), color = content.copy(alpha = 0.78f), modifier = Modifier.padding(top = 10.dp),
+        )
+    }
+}
+
+private val WeekCell = 27.dp
+
+@Composable
+private fun Line(name: String, sub: String?, content: Color, onOpen: () -> Unit, dots: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Hairline(content)
+    Row(Modifier.fillMaxWidth().heightIn(min = 60.dp).clickable(role = Role.Button, onClick = onOpen), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 4.dp)) {
+            Text(name, style = line(16, content, FontWeight.Medium), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(sub, style = line(13, content), color = content.copy(alpha = 0.78f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        dots()
+    }
+}
+
+/** Done = filled, open today = the accent ring, missed = a faint ring, a day off = a small dot. */
+@Composable
+private fun WeekDot(state: DayState, content: Color, accent: Color) = Canvas(Modifier.size(20.dp)) {
+    val stroke = 2.dp.toPx()
+    val r = size.minDimension / 2
+    when (state) {
+        DayState.Done -> drawCircle(content, r)
+        DayState.Open -> drawCircle(accent, r - stroke / 2, style = Stroke(stroke))
+        DayState.Missed -> drawCircle(content.copy(alpha = 0.32f), r - stroke / 2, style = Stroke(stroke))
+        else -> drawCircle(content.copy(alpha = 0.32f), 2.dp.toPx())
     }
 }
 
@@ -398,29 +444,4 @@ private fun pushText(p: HabitPush): String = when (p) {
     is HabitPush.Record -> stringResource(R.string.push_record, p.n)
     is HabitPush.Next -> if (p.left == 0) stringResource(R.string.push_past, p.run) else stringResource(R.string.push_next, p.left, p.goal)
     HabitPush.Rest -> stringResource(R.string.push_rest)
-}
-
-/** Done = filled, open today = the accent ring, missed = a faint ring, a day off = a small dot. */
-@Composable
-private fun Week(h: Habit, today: LocalDate, content: Color) {
-    val accent = schoolAccent(content)
-    val locale = LocalConfiguration.current.locales[0]
-    Row(Modifier.widthIn(max = 420.dp).fillMaxWidth()) {
-        for ((day, state) in HabitRules.week(h, today)) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Canvas(Modifier.size(22.dp)) {
-                val stroke = 2.dp.toPx()
-                val r = size.minDimension / 2
-                when (state) {
-                    DayState.Done -> drawCircle(content, r)
-                    DayState.Open -> drawCircle(accent, r - stroke / 2, style = Stroke(stroke))
-                    DayState.Missed -> drawCircle(content.copy(alpha = 0.32f), r - stroke / 2, style = Stroke(stroke))
-                    else -> drawCircle(content.copy(alpha = 0.32f), 2.dp.toPx())
-                }
-            }
-            Text(
-                HabitRules.shortDay(day.dayOfWeek, locale), style = line(12, content, if (day == today) FontWeight.SemiBold else FontWeight.Normal),
-                color = content.copy(alpha = if (day == today) 1f else 0.72f), maxLines = 1, modifier = Modifier.padding(top = 4.dp),
-            )
-        }
-    }
 }

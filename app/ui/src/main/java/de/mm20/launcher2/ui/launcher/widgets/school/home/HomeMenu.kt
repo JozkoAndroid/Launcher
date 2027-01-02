@@ -77,7 +77,6 @@ internal fun PartsContent(shown: Set<HomePart>, onChange: (HomePart, Boolean) ->
             val (title, info) = when (p) {
                 HomePart.Brief -> R.string.brief_title to R.string.parts_brief
                 HomePart.Abi -> R.string.abi_title to R.string.parts_abi
-                HomePart.Messages -> R.string.more_messages to R.string.parts_messages
                 HomePart.Health -> R.string.more_health to R.string.parts_health
                 HomePart.Habits -> R.string.habits_title to R.string.parts_habits
             }
