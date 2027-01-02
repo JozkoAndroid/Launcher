@@ -190,6 +190,8 @@ object HabitSync {
     /** When Schoolhelp last had the same state (ms), or 0. The last problem: "" = not reachable, else what is wrong. */
     val lastSynced = MutableStateFlow(0L)
     val lastProblem = MutableStateFlow<String?>(null)
+    /** A sync is running. */
+    internal val busy = MutableStateFlow(false)
 
     fun noteName(year: Int) = "Návyky $year"
 
@@ -216,38 +218,50 @@ object HabitSync {
     private suspend fun sync(context: Context) = mutex.withLock {
         val brief = runCatching { org.koin.core.context.GlobalContext.get().get<BriefRepository>() }.getOrNull() ?: return@withLock
         val prefs = context.getSharedPreferences("school_habits", Context.MODE_PRIVATE)
-        // One retry: a second device may have written between our read and our write (version conflict).
-        var attempt = 0
-        while (true) {
-            val result = runCatching { syncOnce(brief::schoolhelpAction, prefs) }
-            if (result.isSuccess) {
+        DayStore.load(context)
+        busy.value = true
+        try {
+            lastProblem.value = attempt { syncOnce(brief::schoolhelpAction, prefs) }
+            if (lastProblem.value == null) {
                 val now = System.currentTimeMillis()
                 prefs.edit().putLong("synced_at", now).apply()
                 lastSynced.value = now
-                lastProblem.value = null
-                return@withLock
             }
-            val e = result.exceptionOrNull()
+            // On its own (round 48): a problem with one of the two never stops the other.
+            DayLogSync.lastProblem.value = attempt { DayLogSync.syncOnce(brief::schoolhelpAction) }
+        } finally {
+            busy.value = false
+        }
+    }
+
+    /** Null when it worked, else what is wrong ("" = not reachable). */
+    private suspend fun attempt(block: suspend () -> Unit): String? {
+        // One retry: a second device may have written between our read and our write (version conflict).
+        var attempt = 0
+        while (true) {
+            val e = runCatching { block() }.exceptionOrNull() ?: return null
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Log.w("Habits", "Schoolhelp sync failed", e)
-            if (attempt++ >= 1 || e is UnreadableHabits) {
-                // Round 45: a refusal used to read "will be saved when it is available", so nobody saw that nothing was ever saved.
-                lastProblem.value = if (e is java.io.IOException) "" else e?.message?.take(160) ?: e?.javaClass?.simpleName.orEmpty()
-                return@withLock
-            }
+            // Round 45: a refusal used to read "will be saved when it is available", so nobody saw that nothing was ever saved.
+            if (attempt++ >= 1 || e is UnreadableHabits) return if (e is java.io.IOException) "" else e.message?.take(160) ?: e.javaClass.simpleName
             delay(1_500L)
         }
     }
 
+    /** False = there is no Fach and nothing to put in it: an empty one is not created. */
+    internal suspend fun ensureFolder(call: SchoolhelpCall, hasData: Boolean): Boolean {
+        if (folderReady) return true
+        if (Folder !in names(call, "list_folders")) {
+            if (!hasData) return false
+            call("notes.create_folder", buildJsonObject { put("name", Folder) })
+        }
+        folderReady = true
+        return true
+    }
+
     internal suspend fun syncOnce(call: SchoolhelpCall, prefs: android.content.SharedPreferences) {
         val today = LocalDate.now()
-        if (!folderReady) {
-            if (Folder !in names(call, "list_folders")) {
-                // Nothing to share yet and no folder: do not create an empty Fach.
-                if (HabitStore.current().habits.isEmpty() && HabitStore.current().deleted.isEmpty()) return
-                call("notes.create_folder", buildJsonObject { put("name", Folder) })
-            }
-            folderReady = true
-        }
+        if (!ensureFolder(call, hasData = HabitStore.current().habits.isNotEmpty() || HabitStore.current().deleted.isNotEmpty())) return
         // The Fach may have been deleted since: looked for again (and made again) next time.
         val notes = runCatching { names(call, "list_notes", Folder) }.onFailure { folderReady = false }.getOrThrow()
 
@@ -300,7 +314,7 @@ object HabitSync {
     }
 
     /** A note's whole text (pages of 12 000 characters) and its version. */
-    private suspend fun readAll(call: SchoolhelpCall, name: String): Pair<String, String?> {
+    internal suspend fun readAll(call: SchoolhelpCall, name: String): Pair<String, String?> {
         val sb = StringBuilder()
         var offset = 0
         var version: String? = null
@@ -335,7 +349,7 @@ object HabitSync {
         error("Priveľa poznámok v Schoolhelp.")
     }
 
-    private suspend fun setContext(call: SchoolhelpCall, name: String, about: String) {
+    internal suspend fun setContext(call: SchoolhelpCall, name: String, about: String) {
         runCatching {
             call("notes.set_context", buildJsonObject {
                 put("folder", Folder); put("name", name); put("about", about)

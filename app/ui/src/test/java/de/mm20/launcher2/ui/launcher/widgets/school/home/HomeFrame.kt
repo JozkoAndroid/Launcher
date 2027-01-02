@@ -68,7 +68,7 @@ internal object HomeFrame {
     @Composable
     fun Home(
         now: LocalDateTime, light: Boolean = false, warning: ContextCard? = null, recording: Recording? = null,
-        feed: Feed = this.feed, habits: List<Habit> = this.habits, music: ContextCard.Music? = null, dock: Int = 4, brief: Boolean = false,
+        feed: Feed = this.feed, habits: List<Habit> = this.habits, music: ContextCard.Music? = null, dock: Int = 4, brief: Boolean = false, ask: java.time.LocalDate? = null,
     ) = Theme(light) {
         val shade = if (light) Color.White else Color.Black
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to shade.copy(alpha = 0.22f), 0.35f to shade.copy(alpha = 0.30f), 1f to shade.copy(alpha = 0.46f))))
@@ -97,7 +97,7 @@ internal object HomeFrame {
                             }
                         }
                     },
-                    status = {}, actions = HomeActions(), brief = brief,
+                    status = {}, actions = HomeActions(), brief = brief, ask = ask,
                 )
             }
             Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -109,7 +109,7 @@ internal object HomeFrame {
 
     /** Below the first page (round 46): invented messages, steps and ticks. */
     @Composable
-    fun More(now: LocalDateTime, light: Boolean = false, parts: Set<HomePart> = HomeStore.defaultParts(false), abi: de.mm20.launcher2.schoolbrief.AbiState? = null, health: HomeHealth? = Health, problem: String? = null) = Theme(light) {
+    fun More(now: LocalDateTime, log: de.mm20.launcher2.ui.launcher.widgets.school.habits.DayLog = emptyMap(), light: Boolean = false, parts: Set<HomePart> = HomeStore.defaultParts(false), abi: de.mm20.launcher2.schoolbrief.AbiState? = null, health: HomeHealth? = Health, problem: String? = null) = Theme(light) {
         val shade = if (light) Color.White else Color.Black
         Box(Modifier.fillMaxSize().background(shade.copy(alpha = 0.30f)))
         fun chat(title: String, from: String, text: String, at: String, unread: Int) =
@@ -127,7 +127,7 @@ internal object HomeFrame {
                     habits[1].copy(done = days(1, 2, 3, 4, 5)),
                     habits[0].copy(days = setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.THURSDAY, DayOfWeek.SATURDAY), done = days(0, 1, 5)),
                 ),
-                habitProblem = problem, now = now, onChats = {}, onHealth = {}, onHabits = {}, onBrief = {}, onAbi = {}, onEdit = {},
+                habitProblem = problem, now = now, onChats = {}, onHealth = {}, onHabits = {}, onBrief = {}, onAbi = {}, onEdit = {}, log = log,
             )
         }
     }

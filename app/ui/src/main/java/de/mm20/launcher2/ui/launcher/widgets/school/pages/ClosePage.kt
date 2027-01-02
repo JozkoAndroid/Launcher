@@ -56,15 +56,22 @@ import de.mm20.launcher2.ui.launcher.widgets.school.SchoolBriefVM
 import de.mm20.launcher2.ui.launcher.widgets.school.SchoolFonts
 import de.mm20.launcher2.ui.launcher.widgets.school.SchoolTokens
 import de.mm20.launcher2.ui.launcher.widgets.school.bringList
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.DayEntry
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.DayRules
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.DayStore
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.FeelDetails
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.FeelLevels
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitKey
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitRules
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.dayLog
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.feelLine
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.habits
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
-/** "Zavrieť deň" (round 42): what is still open tonight, and where tomorrow starts. */
+/** "Zavrieť deň" (round 42): how the day felt (round 48), what is still open tonight, and where tomorrow starts. */
 @Composable
 internal fun ClosePage(onClose: () -> Unit) {
     val vm: SchoolBriefVM = viewModel(key = "school-brief")
@@ -82,9 +89,12 @@ internal fun ClosePage(onClose: () -> Unit) {
     // Ticked here: they stay on the page, so a wrong tap can be taken back.
     var ticked by remember { mutableStateOf(emptyList<TaskRow>()) }
     val school = list.day.plusDays(1)
+    val entry = DayRules.entry(dayLog(), list.day)
+    val asks by DayStore.asks.collectAsState()
     val packed = BagStore.state(context).collectAsState().value.on(school)
     CloseContent(
-        list, now, packed, ticked,
+        list, now, packed, ticked, entry, asks,
+        onFeel = { DayStore.change(list.day, it) },
         onPack = { BagStore.save(context, school, it) },
         onWork = { r, done ->
             ticked = if (done) ticked + r else ticked.filter { it.task.id != r.task.id }
@@ -101,15 +111,16 @@ private fun nextAlarm(context: Context): LocalDateTime? = runCatching {
 
 @Composable
 internal fun CloseContent(
-    list: CloseList, now: LocalDateTime, packed: Set<String>, ticked: List<TaskRow>,
-    onPack: (Set<String>) -> Unit = {}, onWork: (TaskRow, Boolean) -> Unit = { _, _ -> }, onAlarm: () -> Unit = {}, onClose: () -> Unit = {},
+    list: CloseList, now: LocalDateTime, packed: Set<String>, ticked: List<TaskRow>, entry: DayEntry? = null, asks: Boolean = true,
+    onFeel: ((DayEntry) -> DayEntry) -> Unit = {}, onPack: (Set<String>) -> Unit = {}, onWork: (TaskRow, Boolean) -> Unit = { _, _ -> }, onAlarm: () -> Unit = {}, onClose: () -> Unit = {},
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val subjects = list.bag.map { it.subject }
     val isPacked = subjects.isNotEmpty() && packed.containsAll(subjects)
     val tickedIds = ticked.map { it.task.id }.toSet()
     val work = list.work.filter { it.task.id !in tickedIds }
-    val open = list.copy(work = work).open(isPacked)
+    // The question counts like the rest, unless the evening question is switched off.
+    val open = list.copy(work = work).open(isPacked) + if (asks && entry == null) 1 else 0
     PageFrame(
         small = now.format(DateTimeFormatter.ofPattern("EEEE H:mm", locale)),
         title = if (open > 0) pluralStringResource(R.plurals.day_things_left, open, open) else stringResource(R.string.close_done),
@@ -128,7 +139,19 @@ internal fun CloseContent(
             }
         },
     ) {
-        Spacer(Modifier.height(28.dp))
+        Spacer(Modifier.height(24.dp))
+        Quiet(stringResource(R.string.feel_title), Modifier.padding(bottom = 8.dp))
+        // Reasons and the note open with the answer given here; later the line below opens them.
+        var more by remember { mutableStateOf(false) }
+        FeelLevels(entry) { f -> more = true; onFeel(f) }
+        if (entry != null) {
+            if (more) FeelDetails(list.day, entry, onFeel)
+            else Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button) { more = true },
+                verticalAlignment = Alignment.CenterVertically,
+            ) { Quiet(feelLine(entry).ifEmpty { stringResource(R.string.feel_add) }) }
+        }
+        Spacer(Modifier.height(20.dp))
         for (h in list.habits) {
             val streak = HabitRules.streak(h, list.day)
             CloseRow(

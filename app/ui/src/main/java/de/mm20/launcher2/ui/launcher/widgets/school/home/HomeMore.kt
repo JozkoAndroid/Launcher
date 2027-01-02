@@ -71,6 +71,9 @@ import de.mm20.launcher2.ui.launcher.widgets.school.pages.Dots
 import de.mm20.launcher2.ui.launcher.widgets.school.pages.goalText
 import de.mm20.launcher2.ui.launcher.widgets.school.pages.problemText
 import de.mm20.launcher2.ui.launcher.widgets.school.updatedTime
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.DayLog
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.DayRules
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.MoodDot
 import org.koin.compose.koinInject
 import java.time.OffsetDateTime
 import java.time.LocalDate
@@ -122,6 +125,7 @@ private fun hasSamsungHealth(context: Context) =
 internal fun HomeMore(
     parts: Set<HomePart>, feed: Feed?, abi: AbiState?, chats: List<ChatLine>, health: HomeHealth?, habits: List<Habit>, habitProblem: String?, now: LocalDateTime,
     onChats: () -> Unit, onHealth: () -> Unit, onHabits: () -> Unit, onBrief: () -> Unit, onAbi: () -> Unit, onEdit: () -> Unit,
+    log: DayLog = emptyMap(), onDays: () -> Unit = {},
 ) {
     val content = schoolContentColor()
     val wide = LocalConfiguration.current.screenWidthDp >= 600
@@ -131,7 +135,13 @@ internal fun HomeMore(
         HomePart.Abi -> abi?.let { a -> { Abi(a, content, onAbi) } }
         HomePart.Messages -> if (chats.isEmpty()) null else ({ Messages(chats, now, content, onChats) })
         HomePart.Health -> health?.let { h -> { Health(h, content, onHealth) } }
-        HomePart.Habits -> if (habits.isEmpty()) null else ({ Habits(habits, habitProblem, today, content, onHabits) })
+        HomePart.Habits -> {
+            val felt = log.any { (d, e) -> e.mood > 0 && d > today.minusDays(7) }
+            if (habits.isEmpty() && !felt) null else ({
+                if (felt) { Days(log, today, content, onDays); if (habits.isNotEmpty()) Spacer(Modifier.height(28.dp)) }
+                if (habits.isNotEmpty()) Habits(habits, habitProblem, today, content, onHabits)
+            })
+        }
     }
     CompositionLocalProvider(LocalContentColor provides content) {
         Column(Modifier.fillMaxWidth().padding(horizontal = if (wide) 32.dp else 16.dp).padding(top = 20.dp, bottom = 16.dp)) {
@@ -202,9 +212,9 @@ private fun Abi(state: AbiState, content: Color, onOpen: () -> Unit) {
     Head(stringResource(R.string.abi_title), content)
     val f = when (state) {
         is AbiState.Loaded -> state.forecast
-        AbiState.NoLink -> { QuietRow(R.drawable.trophy_24px, stringResource(R.string.more_abi_link), content, onOpen); return }
-        AbiState.Loading -> { QuietRow(R.drawable.trophy_24px, stringResource(R.string.abi_loading), content, onOpen); return }
-        is AbiState.Failed -> { QuietRow(R.drawable.trophy_24px, problemText(state.problem), content, onOpen); return }
+        AbiState.NoLink -> { QuietRow(R.drawable.trophy_24px, stringResource(R.string.more_abi_link), content, onClick = onOpen); return }
+        AbiState.Loading -> { QuietRow(R.drawable.trophy_24px, stringResource(R.string.abi_loading), content, onClick = onOpen); return }
+        is AbiState.Failed -> { QuietRow(R.drawable.trophy_24px, problemText(state.problem), content, onClick = onOpen); return }
     }
     fun grade(points: Int) = if (points < AbiRules.PassPoints) "-" else String.format(locale, "%.1f", AbiRules.grade(points))
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onOpen)) {
@@ -256,7 +266,7 @@ private fun Messages(all: List<ChatLine>, now: LocalDateTime, content: Color, on
     val onInk = if (content.luminance() > 0.5f) Color(0xFF16181C) else Color(0xFFF4F4F6)
     Head(stringResource(R.string.more_messages), content)
     if (shown.isEmpty()) {
-        QuietRow(R.drawable.chat_24px, stringResource(R.string.more_no_messages), content, onOpen)
+        QuietRow(R.drawable.chat_24px, stringResource(R.string.more_no_messages), content, onClick = onOpen)
         return
     }
     for (c in shown) {
@@ -358,6 +368,26 @@ private fun Habits(habits: List<Habit>, problem: String?, today: LocalDate, cont
     if (!problem.isNullOrEmpty()) Text(
         stringResource(R.string.habits_sync_failed, problem), style = line(14, content), color = content.copy(alpha = 0.78f), modifier = Modifier.padding(top = 16.dp),
     )
+}
+
+/** The last seven days as they felt, above the habits' own weeks. */
+@Composable
+private fun Days(log: DayLog, today: LocalDate, content: Color, onOpen: () -> Unit) {
+    val locale = LocalConfiguration.current.locales[0]
+    val m = homeMoodInk(content)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onOpen)) {
+        Head(stringResource(R.string.feel_week), content)
+        Row(Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(top = 6.dp)) {
+            for (ago in 6L downTo 0L) Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                val day = today.minusDays(ago)
+                MoodDot(DayRules.entry(log, day)?.mood ?: 0, 28.dp, m)
+                Text(
+                    HabitRules.shortDay(day.dayOfWeek, locale), style = line(12, content, if (ago == 0L) FontWeight.SemiBold else FontWeight.Normal),
+                    color = content.copy(alpha = if (ago == 0L) 1f else 0.72f), maxLines = 1, modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+        }
+    }
 }
 
 @Composable

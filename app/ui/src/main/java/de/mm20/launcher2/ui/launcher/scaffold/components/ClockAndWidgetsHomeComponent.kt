@@ -204,6 +204,8 @@ internal object ClockAndWidgetsHomeComponent : ScaffoldComponent() {
                 if (isNew) {
                     HomeScreen(
                         minHeight = state.size.height.toDp() - insets.calculateTopPadding() - barPx.toDp(),
+                        // Nothing may come up by itself over another page, a swipe or a scrolled home.
+                        isFree = { !state.isSettledOnSecondaryPage && !state.isDragged && state.currentProgress == 0f && scrollState.value == 0 && !menu && sheets.open == null },
                         onPage = go,
                     )
                     return@Column

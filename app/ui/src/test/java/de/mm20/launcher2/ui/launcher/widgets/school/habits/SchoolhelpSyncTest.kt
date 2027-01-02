@@ -81,7 +81,7 @@ class SchoolhelpSyncTest {
     private fun sync(s: FakeSchoolhelp) = runBlocking { HabitSync.syncOnce(s.call, prefs) }
 
     // Each test starts and leaves with no habits: the store is one for the whole app.
-    @Before @After fun reset() = device()
+    @Before @After fun reset() { device(); days() }
 
     /** More folders than one page, as the account may have one day. */
     private fun school() = FakeSchoolhelp(List(60) { "Fach $it" })
@@ -156,5 +156,48 @@ class SchoolhelpSyncTest {
         TvSnapshot.write(s.call, buildJsonObject { put("v", 1) }, 2)
         assertEquals(listOf("Návyky/TV dáta"), s.notes.keys.toList())
         assertTrue(TvSnapshot.token(buildJsonObject { put("v", 1) }, 2) in s.notes.values.single().first)
+    }
+
+    private fun days(vararg d: Pair<LocalDate, DayEntry>) { DayStore.preview(mapOf(*d)); DayLogSync.forget(); HabitSync.folderReady = false }
+    private fun syncDays(s: FakeSchoolhelp) = runBlocking { DayLogSync.syncOnce(s.call, LocalDate.parse("2027-06-16")) }
+
+    @Test
+    fun theDaysReachTheOtherDevice_oneNotePerYear() {
+        val s = school()
+        val a = LocalDate.parse("2027-06-15")
+        val old = LocalDate.parse("2026-12-30")
+        days(a to DayEntry(4, listOf("rest"), "Jazero", 5), old to DayEntry(2, at = 3))
+        syncDays(s)
+        assertEquals(setOf("Návyky/Dni 2027 dáta", "Návyky/Dni 2026 dáta"), s.notes.keys)
+        // The tablet answers another day and changes one before it has read anything.
+        val b = a.plusDays(1)
+        days(b to DayEntry(5, at = 9), a to DayEntry(3, at = 1))
+        syncDays(s)
+        val all = mapOf(a to DayEntry(4, listOf("rest"), "Jazero", 5), old to DayEntry(2, at = 3), b to DayEntry(5, at = 9))
+        assertEquals(all, DayStore.log.value)
+        days()
+        syncDays(s)
+        assertEquals(all, DayStore.log.value)
+        // Nothing new: nothing is written.
+        val before = s.notes.toMap()
+        syncDays(s)
+        assertEquals(before, s.notes.toMap())
+    }
+
+    @Test
+    fun anUnreadableDayNoteStaysAsItIs() {
+        val s = school()
+        days(LocalDate.parse("2027-06-15") to DayEntry(4, at = 5))
+        syncDays(s)
+        s.notes["Návyky/Dni 2027 dáta"] = "<p>prepísané</p>" to 99
+        assertTrue(runCatching { syncDays(s) }.exceptionOrNull() is UnreadableHabits)
+        assertEquals("<p>prepísané</p>", s.notes["Návyky/Dni 2027 dáta"]!!.first)
+    }
+
+    @Test
+    fun withoutDaysNothingIsCreated() {
+        val s = school()
+        syncDays(s)
+        assertTrue("Návyky" !in s.folders && s.notes.isEmpty())
     }
 }

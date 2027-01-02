@@ -182,10 +182,10 @@ internal fun habits(): List<Habit> {
 
 /** The full view with its editor, opened from anywhere (round 40: the home row and the functions grid). */
 @Composable
-internal fun HabitsFull(adding: Boolean = false, onClose: () -> Unit) {
+internal fun HabitsFull(adding: Boolean = false, chosen: String? = null, onClose: () -> Unit) {
     var editing by remember { mutableStateOf<Habit?>(null) }
     var add by remember { mutableStateOf(adding) }
-    if (!adding) HabitsExpanded(null, onClose = onClose, onEdit = { editing = it }, onAdd = { add = true })
+    if (!adding) HabitsExpanded(null, chosen, onClose = onClose, onEdit = { editing = it }, onAdd = { add = true })
     if (add) HabitEditorSheet(null, onDismiss = { add = false; if (adding) onClose() })
     editing?.let { h -> HabitEditorSheet(h, onDismiss = { editing = null }) }
 }
@@ -268,7 +268,7 @@ fun HabitsWidget(@Suppress("UNUSED_PARAMETER") widget: de.mm20.launcher2.widgets
     Confetti({ confetti.value }, Modifier.matchParentSize())
     }
 
-    if (expanded) HabitsExpanded(origin, onClose = { expanded = false }, onEdit = { editing = it }, onAdd = { adding = true })
+    if (expanded) HabitsExpanded(origin, null, onClose = { expanded = false }, onEdit = { editing = it }, onAdd = { adding = true })
     if (adding) HabitEditorSheet(null, onDismiss = { adding = false })
     editing?.let { h -> HabitEditorSheet(h, onDismiss = { editing = null }) }
 }
@@ -472,28 +472,41 @@ private fun AddPill(label: String = stringResource(R.string.habits_add), onClick
  * the tile and stands on the wallpaper like the other full pages (round 42); back or home closes it.
  */
 @Composable
-private fun HabitsExpanded(origin: Rect?, onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd: () -> Unit) {
+private fun HabitsExpanded(origin: Rect?, chosen: String?, onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd: () -> Unit) {
     val calm = reducedMotion()
-    FullPage(onClose, origin) { close -> ExpandedContent(onClose = close, onEdit = onEdit, onAdd = onAdd, calm = calm) }
+    var day by remember { mutableStateOf<LocalDate?>(null) }
+    FullPage(onClose, origin) { close -> ExpandedContent(onClose = close, onEdit = onEdit, onAdd = onAdd, calm = calm, chosen = chosen, onDay = { day = it }) }
+    day?.let { d -> DaySheet(d, auto = false, next = null, onDismiss = { day = null }) }
 }
+
+/** The first tile: not a habit but how the days felt (round 48). */
+internal const val DayTile = "day"
 
 /**
  * Round 42: one habit at a time. The tiles on top say how each one goes (its streak) and choose which month is
  * open below; the button at the bottom ticks that one for today.
  */
 @Composable
-internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd: () -> Unit, calm: Boolean, chosen: String? = null) {
+internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd: () -> Unit, calm: Boolean, chosen: String? = null, wholeYear: Boolean = false, onDay: (LocalDate) -> Unit = {}) {
     val list = habits()
     val today = rememberToday()
     val todays = HabitRules.forDay(list, today)
     val done = todays.count { today in it.done }
     val synced by HabitSync.lastSynced.collectAsState()
-    val problem by HabitSync.lastProblem.collectAsState()
+    val habitProblem by HabitSync.lastProblem.collectAsState()
+    val dayProblem by DayLogSync.lastProblem.collectAsState()
+    val log = dayLog()
+    var year by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(wholeYear) }
     var selected by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(chosen) }
+    val feel = selected == DayTile
+    val problem = if (feel) dayProblem else habitProblem
     // Opens on the habit that is still to do today.
-    val habit = list.find { it.id == selected } ?: HabitRules.weakest(list, today) ?: list.firstOrNull()
+    val habit = if (feel) null else list.find { it.id == selected } ?: HabitRules.weakest(list, today) ?: list.firstOrNull()
     // Ticking changes which one is the weakest: the month that is open stays.
-    LaunchedEffect(habit?.id) { selected = habit?.id }
+    LaunchedEffect(habit?.id) { if (habit != null) selected = habit.id }
+    // The year needs the height: the page moves up to the tiles, so the whole year and the chosen day are in view.
+    val scroll = androidx.compose.foundation.lazy.rememberLazyListState(if (wholeYear) 1 else 0)
+    LaunchedEffect(year) { if (year) scroll.animateScrollToItem(1) else if (scroll.firstVisibleItemIndex > 0) scroll.animateScrollToItem(0) }
     val haptic = LocalHapticFeedback.current
     val confetti = remember { Animatable(1f) }
     var before by remember { mutableStateOf<Int?>(null) }
@@ -511,7 +524,7 @@ internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd
         // The floating dots: every done day of the year, drifting slowly behind the header.
         FloatingDots(list, today, calm, Modifier.fillMaxWidth().height(top + 220.dp))
         Column(Modifier.widthIn(max = PageWidth + 48.dp).fillMaxSize()) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = top + 20.dp, bottom = 24.dp)) {
+            LazyColumn(Modifier.weight(1f), scroll, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = top + 20.dp, bottom = 24.dp)) {
                 item(key = "head") {
                     Row {
                         Column(Modifier.weight(1f).padding(top = 8.dp)) {
@@ -529,10 +542,18 @@ internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd
                     YearLine(today)
                     Spacer(Modifier.height(20.dp))
                 }
-                if (habit == null) item(key = "empty") { EmptyHabits(onAdd) }
+                item(key = "tiles") { ChoiceTiles(list, if (feel) DayTile else habit?.id, DayRules.entry(log, today)?.mood ?: 0, today) { selected = it } }
+                if (feel || habit != null) item(key = "span") { SpanTabs(year) { year = it } }
+                if (feel) {
+                    item(key = "days") { if (year) DayYear(log, null, today, onDay) else DayMonth(log, today, onDay) }
+                    item(key = "ask") {
+                        Spacer(Modifier.height(24.dp))
+                        AskRow()
+                    }
+                } else if (habit == null) item(key = "empty") { EmptyHabits(onAdd) }
                 else {
-                    item(key = "tiles") { ChoiceTiles(list, habit.id, today) { selected = it } }
-                    item(key = "month") { HabitSection(habit, today, onEdit = { onEdit(habit) }) }
+                    if (year) item(key = "year-${habit.id}") { DayYear(log, habit, today, onDay); HabitFeel(habit, log) }
+                    else item(key = "month") { HabitSection(habit, today, log, onEdit = { onEdit(habit) }) }
                     item(key = "remind") {
                         Spacer(Modifier.height(24.dp))
                         ReminderRow(habit, list)
@@ -541,7 +562,7 @@ internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd
                 item(key = "sync") {
                     Spacer(Modifier.height(20.dp))
                     val text = when {
-                        !problem.isNullOrEmpty() -> stringResource(R.string.habits_sync_failed, problem.orEmpty())
+                        !problem.isNullOrEmpty() -> stringResource(if (feel) R.string.feel_sync_failed else R.string.habits_sync_failed, problem.orEmpty())
                         problem != null -> stringResource(R.string.habits_sync_waiting)
                         synced > 0 -> stringResource(
                             R.string.habits_sync_done,
@@ -551,6 +572,10 @@ internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd
                     }
                     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
+            }
+            if (feel) Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = nav + 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (DayRules.entry(log, today) != null) QuietInk(stringResource(R.string.feel_change_today), Modifier.heightIn(min = 60.dp)) { onDay(today) }
+                else WideInk(stringResource(R.string.feel_title_today)) { onDay(today) }
             }
             if (habit != null) Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 8.dp, bottom = nav + 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 val isDone = today in habit.done
@@ -569,19 +594,24 @@ internal fun ExpandedContent(onClose: () -> Unit, onEdit: (Habit) -> Unit, onAdd
 
 /** One tile per habit: its name, its streak large, a check when today is done. The chosen one is filled. */
 @Composable
-private fun ChoiceTiles(list: List<Habit>, selected: String, today: LocalDate, onSelect: (String) -> Unit) {
+private fun ChoiceTiles(list: List<Habit>, selected: String?, mood: Int, today: LocalDate, onSelect: (String) -> Unit) {
+    // Null = the days.
     @Composable
-    fun Tile(h: Habit, modifier: Modifier) {
-        val on = h.id == selected
+    fun Tile(h: Habit?, modifier: Modifier) {
+        val id = h?.id ?: DayTile
+        val on = id == selected
         val ink = MaterialTheme.colorScheme.onSurface
         val text = if (on) MaterialTheme.colorScheme.surface.copy(alpha = 1f) else ink
         Column(
             modifier.height(112.dp).clip(RoundedCornerShape(26.dp)).background(if (on) ink else ink.copy(alpha = 0.10f))
-                .clickable(role = Role.Tab) { onSelect(h.id) }.padding(horizontal = 16.dp, vertical = 14.dp),
+                .clickable(role = Role.Tab) { onSelect(id) }.padding(horizontal = 16.dp, vertical = 14.dp),
         ) {
-            Text(h.name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(h?.name ?: stringResource(R.string.feel_tile), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.weight(1f))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            if (h == null) Box(Modifier.size(42.dp), contentAlignment = Alignment.CenterStart) {
+                // On the filled tile the dots turn around with the text.
+                MoodDot(mood, 34.dp, moodInk(text, if (on) MaterialTheme.colorScheme.inversePrimary else MaterialTheme.colorScheme.primary, if (on) ink else MaterialTheme.colorScheme.surface))
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${HabitRules.streak(h, today)}", style = SchoolFonts.display(38).merge(SchoolTokens.Tabular), color = text, maxLines = 1, modifier = Modifier.weight(1f))
                 if (today in h.done) Icon(painterResource(R.drawable.check_24px), stringResource(R.string.habits_done_state), tint = text, modifier = Modifier.size(22.dp))
             }
@@ -589,11 +619,12 @@ private fun ChoiceTiles(list: List<Habit>, selected: String, today: LocalDate, o
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val fits = if (maxWidth >= 560.dp) 5 else 3
-        if (list.size <= fits) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { for (h in list) Tile(h, Modifier.weight(1f)) }
+        val all = listOf<Habit?>(null) + list
+        if (all.size <= fits) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) { for (h in all) Tile(h, Modifier.weight(1f)) }
         else {
             // Starts so that the chosen one is in view.
-            val state = androidx.compose.foundation.lazy.rememberLazyListState((list.indexOfFirst { it.id == selected } - 1).coerceAtLeast(0))
-            androidx.compose.foundation.lazy.LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(10.dp)) { items(list, key = { it.id }) { Tile(it, Modifier.width(112.dp)) } }
+            val state = androidx.compose.foundation.lazy.rememberLazyListState((all.indexOfFirst { (it?.id ?: DayTile) == selected } - 1).coerceAtLeast(0))
+            androidx.compose.foundation.lazy.LazyRow(state = state, horizontalArrangement = Arrangement.spacedBy(10.dp)) { items(all, key = { it?.id ?: DayTile }) { Tile(it, Modifier.width(112.dp)) } }
         }
     }
 }
@@ -697,9 +728,9 @@ private fun EmptyHabits(onAdd: () -> Unit) {
  * Space and a hairline between habits, no cards inside the card.
  */
 @Composable
-private fun HabitSection(h: Habit, today: LocalDate, onEdit: () -> Unit) {
+private fun HabitSection(h: Habit, today: LocalDate, log: DayLog, onEdit: () -> Unit) {
     val locale = LocalConfiguration.current.locales[0]
-    Column(Modifier.fillMaxWidth().padding(top = 14.dp)) {
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClickLabel = stringResource(R.string.habits_edit), onClick = onEdit),
             verticalAlignment = Alignment.CenterVertically,
@@ -731,6 +762,7 @@ private fun HabitSection(h: Habit, today: LocalDate, onEdit: () -> Unit) {
         }
         Spacer(Modifier.height(10.dp))
         Secondary(stringResource(R.string.habits_best_run, HabitRules.bestStreak(h, today)))
+        HabitFeel(h, log)
         val past = HabitRules.pastMonths(h, today)
         if (past.isNotEmpty()) {
             Spacer(Modifier.height(14.dp))

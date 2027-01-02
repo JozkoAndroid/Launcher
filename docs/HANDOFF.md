@@ -543,3 +543,17 @@ run the tests, then ask me for the device results of section 7 before changing g
 - **Abitur on home**: estimate, points to the next tenth, the most important next grade (`goalText`, shared with the Abitur page). Needs the private link pasted on that device.
 - **"Zavrieť deň"** is on home every evening from 20:00 as its own line. Before, it was missing whenever homework was the moment, because "Hotovo" had its place.
 - Not on a device yet: all of it.
+
+## Round 48: "Aký bol deň?"
+
+- **One thing in the evening** (user: "put into one"): "Zavrieť deň" starts with the question (`FeelLevels`), then habits, homework, bag, alarm. On home it is one row with the five dots while unanswered.
+- **The pop-up** (`DaySheet`): five levels, one tap saves at once. Below it today's habits to tick, up to 3 ready-made reasons, a note (200 characters). Never a free day rating per habit.
+- **When** (`DayRules`): from 19:00 the first look at home brings it up by itself, once per evening and device (`ForkSetup` v20; switch "Večer sa opýtať" on the habits page). Its second button leads to
+  "Zavrieť deň". Before noon the row asks about a forgotten yesterday. Never over another page, a swipe, a scrolled home, a running focus or a recording. Taps count only after 0.6 s.
+- **Where to see it:** the habits page has "Deň" as its first tile, and "Mesiac" or "Rok" for the day and every habit (`DayMonth`, `DayYear`). Home, below the first page: the last seven days.
+- **Look:** one scale of light from the accent, bigger = better (`MoodInk`); an empty ring = nothing entered, never a bad day. No streak and no slogan for feelings.
+- **Habit and feeling** (`DayRules.compare`): share of good days with and without the habit, only with 14 days on each side. A comparison, never "because".
+- **Sync** (`DayLog.kt`): notes `Dni <year> dáta` in the Fach `Návyky`, format in `docs/TV-SYNC.md`. Apart from `Návyky dáta` on purpose: an older launcher rewrites that note and would drop unknown fields.
+  Habits and days sync one after the other, a problem with one does not stop the other. The days go to Schoolhelp only, not to the brief or the chat.
+- Left out on purpose: goals with a percent slider, three things of the week, a colour per mood. Counted goals ("3 z 12 kníh") would be the next step.
+- Not on a device yet: all of it. Schoolhelp V2 is announced, details to come; the data stays, only `SchoolhelpCall` would change.

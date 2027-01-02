@@ -92,7 +92,14 @@ import de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitStore
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitSync
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.habits
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.reducedMotion
+import de.mm20.launcher2.ui.launcher.widgets.school.FocusTimer
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.DayRules
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.DayStore
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.MoodDot
+import de.mm20.launcher2.ui.launcher.widgets.school.habits.dayLog
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.rememberTickBurst
+import de.mm20.launcher2.ui.launcher.widgets.school.pages.PageVeil
+import kotlinx.coroutines.flow.first
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.tickBurst
 import de.mm20.launcher2.ui.launcher.widgets.school.pillSurface
 import de.mm20.launcher2.ui.launcher.widgets.school.rememberFocusStarter
@@ -115,7 +122,7 @@ private const val StudyMinutes = 20
  * it is made for; [minHeight] spreads it over the page. Scrolling down shows [HomeMore] (round 46).
  */
 @Composable
-fun HomeScreen(minHeight: Dp, onPage: (SchoolPage) -> Unit) {
+fun HomeScreen(minHeight: Dp, isFree: () -> Boolean = { true }, onPage: (SchoolPage) -> Unit) {
     val vm: SchoolBriefVM = viewModel(key = "school-brief")
     val ctxVm: ContextVM = viewModel(key = "school-context")
     val context = LocalContext.current
@@ -138,6 +145,27 @@ fun HomeScreen(minHeight: Dp, onPage: (SchoolPage) -> Unit) {
         ctxVm.refresh()
         HabitSync.pullSoon(context)
         onPauseOrDispose {}
+    }
+    // "Aký bol deň?" (round 48, user: "I like the pop-up"): once every evening by itself, then "Zavrieť deň" carries it until it is answered.
+    val log = dayLog()
+    val asks by DayStore.asks.collectAsState()
+    val free by androidx.compose.runtime.rememberUpdatedState {
+        isFree() && sheets.open == null && recording == null && PageVeil.value == 0f && FocusTimer.current(context).value == null
+    }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(asks) {
+        if (asks) lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            val due = { DayRules.popUp(DayStore.log.value, LocalDateTime.now(), DayStore.shownFor())?.takeIf { free() } }
+            kotlinx.coroutines.delay(700)
+            while (true) {
+                if (due() != null) {
+                    // Answered on the other device a minute ago: the sync that started on return knows.
+                    kotlinx.coroutines.withTimeoutOrNull(3_000) { HabitSync.busy.first { !it } }
+                    due()?.let { day -> DayStore.setShown(day); sheets.open = HomeSheet.Feel(day, auto = true) }
+                }
+                kotlinx.coroutines.delay(20_000)
+            }
+        }
     }
     // The TV reads steps, data and lunch from Schoolhelp (only if switched on in the settings).
     // Two quiet seconds first: right after a night the old values are still here, until the refresh above arrives.
@@ -163,6 +191,7 @@ fun HomeScreen(minHeight: Dp, onPage: (SchoolPage) -> Unit) {
         dateLine = { date.Component(compactLayout = false) },
         folders = { FoldersRow() },
         brief = HomePart.Brief in parts,
+        ask = if (asks) DayRules.ask(log, now) else null,
         status = { BriefStatusContent(status, hasFeed = feed != null, onLogin = { vm.login(context) }, onRetry = { vm.retry() }) },
         actions = HomeActions(
             // The countdown takes the screen; closing it leaves the pill above the dock (round 42).
@@ -185,6 +214,7 @@ fun HomeScreen(minHeight: Dp, onPage: (SchoolPage) -> Unit) {
         feed = feed, abi = if (HomePart.Abi in parts) homeAbi() else null,
         chats = if (status == BriefStatus.NeedsLogin) emptyList() else chats,
         health = if (HomePart.Health in parts) homeHealth(cards, now.toLocalDate(), ctxVm::refresh) else null,
+        log = log, onDays = { sheets.open = HomeSheet.Days },
         habits = list, habitProblem = HabitSync.lastProblem.collectAsState().value, now = now,
         onChats = { Links.openSchoolhelp(context) }, onHealth = { ctxVm.open(ContextCard.Steps(0, 0)) }, onHabits = { sheets.open = HomeSheet.Habits },
         onBrief = { sheets.open = HomeSheet.Brief }, onAbi = { sheets.open = HomeSheet.Abi }, onEdit = { sheets.open = HomeSheet.Parts },
@@ -228,6 +258,8 @@ internal fun HomeContent(
     status: @Composable () -> Unit,
     actions: HomeActions,
     brief: Boolean = false,
+    /** The day still waiting for "Aký bol deň?". */
+    ask: LocalDate? = null,
 ) {
     val content = schoolContentColor()
     val wide = LocalConfiguration.current.screenWidthDp >= 600
@@ -236,9 +268,11 @@ internal fun HomeContent(
     val columns = LocalConfiguration.current.screenWidthDp >= 1000
     val moment = feed?.let { HomeRules.moment(it, now, habits) }
     // The task that is the moment is not listed again below. With less room (button navigation, music, news) two rows.
-    val evening = now.toLocalTime().let { it >= CloseRules.From || it.hour < 4 }
-    val needed = 634.dp + (if (evening) 56.dp else 0.dp) + (if (music != null) 49.dp else 0.dp) + (if (warning != null) 64.dp else 0.dp)
-    val room = if (!wide && minHeight < needed) HomeRules.MaxTasks - 1 else HomeRules.MaxTasks
+    // While tonight's question waits the evening starts with it, at 19:00.
+    val askTonight = ask != null && ask == now.minusHours(4).toLocalDate()
+    val evening = askTonight || now.toLocalTime().let { it >= CloseRules.From || it.hour < 4 }
+    val needed = 634.dp + (if (evening || ask != null) 56.dp else 0.dp) + (if (music != null) 49.dp else 0.dp) + (if (warning != null) 64.dp else 0.dp)
+    val room = HomeRules.MaxTasks - if (wide || minHeight >= needed) 0 else if (needed - minHeight > 53.dp) 2 else 1
     // Undo for a few seconds after a tick, in the tasks' header: nothing moves twice.
     var undo by remember { mutableStateOf<SchoolTask?>(null) }
     LaunchedEffect(undo) { if (undo != null) { kotlinx.coroutines.delay(6_000); undo = null } }
@@ -261,7 +295,16 @@ internal fun HomeContent(
                     Column(Modifier.weight(1f)) {
                         if (feed != null && moment != null) {
                             RegisterSubjects(feed)
-                            Moment(moment, recording, today, evening, wide, content, actions, done)
+                            Moment(moment, recording, today, wide, content, actions, done)
+                        }
+                        // In the evening the way to close the day is always here, whatever the moment is about (round 47), and the
+                        // question is part of it (round 48, user: "put into one"). Not when it is the moment's own button.
+                        if (evening && (moment !is HomeMoment.Tomorrow || recording != null)) {
+                            Spacer(Modifier.height(8.dp))
+                            QuietRow(R.drawable.bed_24px, stringResource(R.string.close_title), content, dots = askTonight) { actions.onSheet(HomeSheet.CloseDay) }
+                        } else if (ask != null && !askTonight) {
+                            Spacer(Modifier.height(8.dp))
+                            QuietRow(R.drawable.mood_24px, stringResource(R.string.feel_title_yesterday), content, dots = true) { actions.onSheet(HomeSheet.Feel(ask)) }
                         }
                         status()
                         if (!columns) { Spacer(Modifier.height(if (brief) 32.dp else 0.dp)); overview() }
@@ -380,7 +423,7 @@ private fun warningText(c: ContextCard, s: ContextSettings): Triple<Int, String,
 
 /** One small line, one large, at most one button. */
 @Composable
-private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, evening: Boolean, wide: Boolean, content: Color, actions: HomeActions, onDone: (SchoolTask) -> Unit) {
+private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, wide: Boolean, content: Color, actions: HomeActions, onDone: (SchoolTask) -> Unit) {
     val small: String
     val title: String
     var number = false
@@ -458,12 +501,6 @@ private fun Moment(m: HomeMoment, recording: Recording?, today: LocalDate, eveni
                 ) { Text(label, style = line(16, content, FontWeight.Medium), maxLines = 1, softWrap = false) }
             }
         }
-    }
-    // In the evening the way to close the day is always here, whatever the moment is about (round 47: with
-    // homework as the moment "Hotovo" had its place). Only when it is the button itself, not twice.
-    if (evening && (m !is HomeMoment.Tomorrow || recording != null)) {
-        Spacer(Modifier.height(8.dp))
-        QuietRow(R.drawable.bed_24px, stringResource(R.string.close_title), content) { actions.onSheet(HomeSheet.CloseDay) }
     }
 }
 
@@ -618,16 +655,26 @@ private fun RowScope.Cell(label: String, content: Color, onLabel: () -> Unit, ke
 // --------------------------------------------------------------------------------- music
 
 @Composable
-internal fun QuietRow(icon: Int, text: String, content: Color, onClick: () -> Unit) {
+internal fun QuietRow(icon: Int, text: String, content: Color, dots: Boolean = false, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(SchoolTokens.ItemRadius)).clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(painterResource(icon), null, tint = content.copy(alpha = 0.86f), modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(14.dp))
-        Text(text, style = line(16, content), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(text, style = line(16, content), maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = if (dots) Modifier else Modifier.weight(1f))
+        // The five levels: how the day felt is still to be said.
+        if (dots) {
+            Spacer(Modifier.width(18.dp))
+            val m = homeMoodInk(content)
+            for (n in 1..5) Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { MoodDot(n, 16.dp, m) }
+        }
     }
 }
+
+/** The days' dots in the wallpaper's colours. */
+@Composable
+internal fun homeMoodInk(content: Color) = de.mm20.launcher2.ui.launcher.widgets.school.habits.moodInk(content, schoolAccent(content), if (content.luminance() > 0.5f) Color(0xFF15181E) else Color(0xFFE6E8EE))
 
 @Composable
 private fun MusicRow(m: ContextCard.Music, content: Color, actions: HomeActions) {

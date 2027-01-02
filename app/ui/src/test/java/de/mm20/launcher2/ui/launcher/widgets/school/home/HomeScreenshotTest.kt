@@ -63,10 +63,18 @@ class HomeScreenshotTest {
     @Test
     fun evening_close() = paparazzi.snapshot { HomeFrame.Home(at("2026-11-10T20:20"), warning = ContextCard.Chats(2)) }
 
+    /** "Zavrieť deň" carries the evening's question. */
+    @Test
+    fun evening_ask() = paparazzi.snapshot { HomeFrame.Home(at("2026-11-10T20:20"), warning = ContextCard.Chats(2), ask = HomeFrame.day) }
+
+    /** Forgotten last night: the same line asks in the morning. */
+    @Test
+    fun morning_ask() = paparazzi.snapshot { HomeFrame.Home(at("2026-11-10T06:50"), ask = HomeFrame.day.minusDays(1)) }
+
     /** Everything switched on, no link to Abi-Stand yet. */
     @Test
     fun more_all() = paparazzi.snapshot {
-        HomeFrame.More(at("2026-11-10T16:20"), parts = HomePart.entries.toSet(), abi = de.mm20.launcher2.schoolbrief.AbiState.NoLink)
+        HomeFrame.More(at("2026-11-10T16:20"), parts = HomePart.entries.toSet() - HomePart.Messages - HomePart.Brief, log = de.mm20.launcher2.ui.launcher.widgets.school.pages.PagesFrame.log, abi = de.mm20.launcher2.schoolbrief.AbiState.NoLink)
     }
 
     @Test

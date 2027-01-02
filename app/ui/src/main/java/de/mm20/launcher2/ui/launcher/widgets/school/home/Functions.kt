@@ -85,6 +85,10 @@ sealed interface HomeSheet {
     data object Add : HomeSheet
     data object Habits : HomeSheet
     data object NewHabit : HomeSheet
+    /** The habits page, open on how the days felt (round 48). */
+    data object Days : HomeSheet
+    /** "Aký bol deň?"; [auto] = it came up by itself. */
+    data class Feel(val day: java.time.LocalDate, val auto: Boolean = false) : HomeSheet
     /** What home shows. */
     data object Parts : HomeSheet
     data class Test(val title: String) : HomeSheet
@@ -122,6 +126,8 @@ private val SheetsSaver = androidx.compose.runtime.saveable.listSaver<HomeSheets
             HomeSheet.Abi -> "abi" to null
             is HomeSheet.Meeting -> "docs" to o.id
             HomeSheet.Habits -> "habits" to null
+            HomeSheet.Days -> "days" to null
+            is HomeSheet.Feel -> "feel" to o.day.toString()
             else -> "" to null
         }
         listOf(android.os.SystemClock.elapsedRealtime().toString(), kind, if (arg == null) "" else "=$arg")
@@ -137,6 +143,8 @@ private val SheetsSaver = androidx.compose.runtime.saveable.listSaver<HomeSheets
                 "abi" -> HomeSheet.Abi
                 "docs" -> HomeSheet.Meeting(arg)
                 "habits" -> HomeSheet.Habits
+                "days" -> HomeSheet.Days
+                "feel" -> arg?.let { HomeSheet.Feel(java.time.LocalDate.parse(it)) }
                 else -> null
             }
         )
@@ -151,12 +159,20 @@ fun HomeSheetHost(sheets: HomeSheets) {
     val startFocus = rememberFocusStarter()
     // Home closes the sheets too; full pages do it themselves, with their animation.
     androidx.compose.runtime.LaunchedEffect(sheets) {
-        PageVeil.home.collect { if (sheets.open !is HomeSheet.Page && sheets.open != HomeSheet.Habits) sheets.open = null }
+        PageVeil.home.collect { if (sheets.open !is HomeSheet.Page && sheets.open != HomeSheet.Habits && sheets.open != HomeSheet.Days) sheets.open = null }
     }
     when (val s = sheets.open) {
         null -> {}
         HomeSheet.Add -> AddEventSheet(onDismiss = close)
         HomeSheet.Habits -> HabitsFull(onClose = close)
+        HomeSheet.Days -> HabitsFull(chosen = de.mm20.launcher2.ui.launcher.widgets.school.habits.DayTile, onClose = close)
+        is HomeSheet.Feel -> de.mm20.launcher2.ui.launcher.widgets.school.habits.DaySheet(
+            s.day, s.auto,
+            // Tonight's question is the first part of closing the day, so it leads there (user: "put into one").
+            next = if (s.day == java.time.LocalDateTime.now().minusHours(4).toLocalDate()) stringResource(R.string.close_title) to { sheets.open = HomeSheet.CloseDay }
+            else stringResource(R.string.feel_see_month) to { sheets.open = HomeSheet.Days },
+            onDismiss = close,
+        )
         HomeSheet.NewHabit -> HabitsFull(adding = true, onClose = close)
         HomeSheet.Parts -> HomePartsSheet(close)
         is HomeSheet.Test -> RevisionSheet(s.title, onStudy = { text, minutes -> startFocus(null, text, minutes); sheets.open = HomeSheet.Focus(text) }, onDismiss = close)
@@ -197,11 +213,11 @@ internal val SchoolFunctions = listOf(
     SchoolFunction("day", R.string.fn_day, R.drawable.today_24px, "den plan ulohy rozvrh"),
     SchoolFunction("now", R.string.now_title, R.drawable.bolt_24px, "co teraz mam cas volno navrh now"),
     SchoolFunction("focus", R.string.focus_label, R.drawable.timer_24px, "sustredenie ucenie casovac focus blokovat"),
-    SchoolFunction("habits", R.string.habits_title, R.drawable.task_alt_24px, "navyky ciele habits"),
+    SchoolFunction("habits", R.string.habits_title, R.drawable.task_alt_24px, "navyky ciele dni nalada mesiac rok habits"),
     SchoolFunction("add", R.string.fn_add, R.drawable.add_24px, "pridat uloha test termin add"),
     SchoolFunction("ask", R.string.day_mode_ask, R.drawable.chat_24px, "opytaj asistent chat gemini"),
     SchoolFunction("brief", R.string.fn_brief, R.drawable.newspaper_24px, "prehlad spravy noviny news brief"),
-    SchoolFunction("close", R.string.close_title, R.drawable.bed_24px, "zavriet den vecer taska budik spanok zajtra close"),
+    SchoolFunction("close", R.string.close_title, R.drawable.bed_24px, "zavriet den vecer taska budik spanok zajtra aky bol den nalada pocit poznamka close"),
     SchoolFunction("abi", R.string.abi_title, R.drawable.trophy_24px, "abitur abi stand body znamky maturita prognoza grades"),
     SchoolFunction("docs", R.string.docs_title, R.drawable.description_24px, "dokumenty jezodrive drive stretnutie subory docs"),
     SchoolFunction("widgets", R.string.fn_widgets, R.drawable.widgets_24px, "widgety tyzden kalendar poznamky"),

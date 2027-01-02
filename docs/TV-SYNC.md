@@ -1,7 +1,7 @@
 # Phone and TV: what is shared, and how
 
 For the session that builds the TV app (`JozkoAndroid/moj-den-tv`). The TV and the phone never talk to each other.
-**Schoolhelp is the one place both read and write**, so a tick made on one shows on the other. State of the launcher: round 45.
+**Schoolhelp is the one place both read and write**, so a tick made on one shows on the other. State of the launcher: round 48.
 
 ## Ticks (both ways, the important part)
 
@@ -40,7 +40,19 @@ Show the age (`at`) when it is old, and nothing instead of a guess.
 `sleep` and `workouts` (last 7 days, newest first, at most 10) come only with the switch "Zdravie pre televízor"; `m` and
 `bpm` (average) may be missing. Types: run, walk, hike, bike, strength, swim, other.
 
-## Not shared, on purpose
+## How the days felt (phone and tablet write, the TV only reads; round 48)
+
+One note per year, `Dni 2027 dáta`, in the Fach `Návyky`: `DNI-DATA-V1:<base64 of UTF-8 JSON>:END`. The note appears with the first answer.
+
+```json
+{"v": 1, "year": 2027, "days": {"01-02": {"f": 4, "w": ["friends", "sport"], "n": "Výlet", "at": 1798920000000}}}
+```
+
+- `f`: 1 Ťažký, 2 Slabý, 3 Ujde, 4 Dobrý, 5 Skvelý; **0 = removed, treat as no answer**. `w` (may be missing): `school` Škola, `friends` Kamaráti, `family` Rodina, `sport` Šport, `rest` Oddych,
+  `sleep` Spánok, `stress` Stres, `ill` Choroba; skip ids you do not know. `n` (may be missing): the user's note, plain text, at most 200 characters. `at`: last change, ms.
+- Read with `read_note`, `format: "text"`, following `next_offset`. Missing note = nothing entered. Higher `v` or broken text = show nothing. The TV never writes this note.
+- Habits of a day come from `Návyky dáta`, joined by date.
+
 
 - The Abitur link: a secret, set once per device. Closed warnings, documents and the focus log stay on the phone.
 - Logins: each device signs in to Schoolhelp by itself. Never copy a token from one to the other.

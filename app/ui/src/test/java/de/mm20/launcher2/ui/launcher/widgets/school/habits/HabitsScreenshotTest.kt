@@ -54,6 +54,7 @@ class HabitsScreenshotTest {
     @Composable
     private fun Frame(dark: Boolean, list: List<Habit>, content: @Composable () -> Unit) {
         HabitStore.preview(list)
+        DayStore.preview(emptyMap())
         val scheme = if (dark) darkColorScheme(primary = Color(0xFFA9C7FF), surface = Color(0xFF15171B), surfaceContainer = Color(0xFF1E2126), onSurface = Color(0xFFF2F2F4))
         else lightColorScheme(primary = Color(0xFF3F5F90), surface = Color(0xFFF7F7F9), surfaceContainer = Color(0xFFEDEEF1), onSurface = Color(0xFF16181C))
         MaterialTheme(colorScheme = scheme) {

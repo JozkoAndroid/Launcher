@@ -19,6 +19,8 @@ import de.mm20.launcher2.ui.launcher.widgets.school.habits.ExpandedContent
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.HabitStore
 import de.mm20.launcher2.ui.launcher.widgets.school.habits.LocalHabitDay
 import de.mm20.launcher2.ui.launcher.widgets.school.home.HomeFrame
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
 import org.junit.Rule
 import org.junit.Test
 
@@ -42,7 +44,34 @@ internal object PagesFrame {
 
     @Composable fun Habits(light: Boolean = false) = Page(light) {
         HabitStore.preview(DayFrame.habits + HomeFrame.habits.last())
+        de.mm20.launcher2.ui.launcher.widgets.school.habits.DayStore.preview(emptyMap())
         ExpandedContent({}, {}, {}, calm = true, chosen = "r")
+    }
+    /** The days of an invented year up to the fixed today. */
+    val log = run {
+        val r = java.util.Random(4)
+        val from = java.time.LocalDate.parse("2026-01-01")
+        generateSequence(from) { it.plusDays(1) }.takeWhile { it <= HomeFrame.day }.mapNotNull { d ->
+            val n = Math.round(3.3 + r.nextGaussian()).toInt().coerceIn(1, 5)
+            if (r.nextInt(14) == 0 && d != HomeFrame.day) null
+            else d to de.mm20.launcher2.ui.launcher.widgets.school.habits.DayEntry(
+                n, listOf(if (n > 3) "friends" else "school"),
+                when (d.toString()) { "2026-11-07" -> "Výlet do hôr, prvý sneh"; "2026-11-03" -> "Dlhý deň, ale referát je za mnou"; else -> "" },
+            )
+        }.toMap()
+    }
+    @Composable fun Days(year: Boolean, habit: String? = null, light: Boolean = false) = Page(light) {
+        val r = java.util.Random(9)
+        HabitStore.preview((DayFrame.habits + HomeFrame.habits.last()).map { h -> if (h.id != "r") h else h.copy(created = java.time.LocalDate.parse("2026-01-01"), done = log.keys.filter { r.nextInt(3) > 0 }.toSet()) })
+        de.mm20.launcher2.ui.launcher.widgets.school.habits.DayStore.preview(log)
+        ExpandedContent({}, {}, {}, calm = true, chosen = habit ?: de.mm20.launcher2.ui.launcher.widgets.school.habits.DayTile, wholeYear = year)
+    }
+    @Composable fun Ask(entry: de.mm20.launcher2.ui.launcher.widgets.school.habits.DayEntry?, light: Boolean = false) = Page(light) {
+        Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.BottomCenter) {
+            androidx.compose.material3.Surface(Modifier.widthIn(max = 640.dp), shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainerLow) {
+                Box(Modifier.padding(top = 24.dp)) { de.mm20.launcher2.ui.launcher.widgets.school.habits.DaySheetContent(HomeFrame.day, HomeFrame.day, entry, DayFrame.habits, next = "Zavrieť deň" to {}) }
+            }
+        }
     }
     @Composable fun Focus(running: Boolean, light: Boolean = false) = Page(light) {
         FocusContent("Učenie: Physik", if (running) 20 else 30, if (running) 12 * 60_000L + 34_000 else null, false, 40, canBlock = running, notify = true)
@@ -54,9 +83,9 @@ internal object PagesFrame {
         }
     }
     @Composable fun Now(light: Boolean = false) = Page(light) { NowContent(Suggestion.Work(row, 3), 25, 40, HomeFrame.day, true) }
-    @Composable fun Close(light: Boolean = false) = Page(light) {
+    @Composable fun Close(light: Boolean = false, entry: de.mm20.launcher2.ui.launcher.widgets.school.habits.DayEntry? = null) = Page(light) {
         val now = HomeFrame.day.atTime(21, 10)
-        CloseContent(CloseRules.list(HomeFrame.feed, DayFrame.habits, now, HomeFrame.day.plusDays(1).atTime(6, 45)), now, emptySet(), emptyList())
+        CloseContent(CloseRules.list(HomeFrame.feed, DayFrame.habits, now, HomeFrame.day.plusDays(1).atTime(6, 45)), now, emptySet(), emptyList(), entry)
     }
     /** Invented: one half-year under 5 points, two that can rise. */
     val next = de.mm20.launcher2.schoolbrief.AbiNext(
@@ -93,6 +122,12 @@ class PagesScreenshotTest {
     )
 
     @Test fun habits() = paparazzi.snapshot { PagesFrame.Habits() }
+    @Test fun close_answered() = paparazzi.snapshot { PagesFrame.Close(entry = de.mm20.launcher2.ui.launcher.widgets.school.habits.DayEntry(4, listOf("friends"), "Výlet do hôr")) }
+    @Test fun day_month() = paparazzi.snapshot { PagesFrame.Days(false) }
+    @Test fun day_year() = paparazzi.snapshot { PagesFrame.Days(true) }
+    @Test fun day_year_habit_bright() = paparazzi.snapshot { PagesFrame.Days(true, "r", light = true) }
+    @Test fun day_ask() = paparazzi.snapshot { PagesFrame.Ask(null) }
+    @Test fun day_ask_answered() = paparazzi.snapshot { PagesFrame.Ask(de.mm20.launcher2.ui.launcher.widgets.school.habits.DayEntry(4, listOf("friends"), "Výlet do hôr")) }
     @Test fun focus_setup() = paparazzi.snapshot { PagesFrame.Focus(false) }
     @Test fun focus_running_bright() = paparazzi.snapshot { PagesFrame.Focus(true, light = true) }
     @Test fun focus_ownLength() = paparazzi.snapshot { PagesFrame.OwnLength() }
@@ -114,6 +149,7 @@ class PagesFoldScreenshotTest {
     )
 
     @Test fun habits() = paparazzi.snapshot { PagesFrame.Habits() }
+    @Test fun day_year() = paparazzi.snapshot { PagesFrame.Days(true) }
     @Test fun close() = paparazzi.snapshot { PagesFrame.Close() }
 }
 
@@ -128,6 +164,9 @@ class PagesTabletScreenshotTest {
     )
 
     @Test fun habits() = paparazzi.snapshot { PagesFrame.Habits() }
+    @Test fun day_year() = paparazzi.snapshot { PagesFrame.Days(true) }
+    @Test fun day_month() = paparazzi.snapshot { PagesFrame.Days(false) }
+    @Test fun day_ask() = paparazzi.snapshot { PagesFrame.Ask(de.mm20.launcher2.ui.launcher.widgets.school.habits.DayEntry(4, listOf("friends"))) }
     @Test fun focus() = paparazzi.snapshot { PagesFrame.Focus(true) }
     @Test fun now() = paparazzi.snapshot { PagesFrame.Now() }
     @Test fun abi() = paparazzi.snapshot { PagesFrame.Abi() }

@@ -1,7 +1,7 @@
 # School launcher: short handoff for the TV app
 
 What the phone launcher does, why it helps, and how the two apps stay in sync. Exact calls and formats: `docs/TV-SYNC.md`.
-Repo `JozkoAndroid/Launcher`, branch `brief-widgets`. State: 26 December 2026.
+Repo `JozkoAndroid/Launcher`, branch `brief-widgets`. State: 2 January 2027.
 
 ## The idea
 A student opens the phone and sees **the one thing that matters now**, with one button. Everything else is at most two steps away.
@@ -12,7 +12,7 @@ UI in Slovak, school content in its original language.
 - **Never directly. Schoolhelp is the one shared place.** Each app signs in by itself; no token is ever copied.
 - **Both ways:** school tasks, plan steps, own tasks, habits. Tick at once on screen, then send; keep unsent ticks and send them later.
   Read again when the app opens and every 3 minutes. Match by Schoolhelp's `id`, never by title.
-- **Phone to TV only:** steps, mobile data, lunch, and sleep and workouts if switched on (note `TV dáta`).
+- **Phone to TV only:** how the days felt (note `Dni <year> dáta`), steps, mobile data, lunch, and sleep and workouts if switched on (note `TV dáta`).
 - **Not shared:** Abitur link (a secret, entered once per device), documents, running timer.
 - **First step on the TV:** Schoolhelp sign-in. Until then it can only show sample data.
 
@@ -43,6 +43,14 @@ UI in Slovak, school content in its original language.
 - On a free day the habit that is furthest behind can be the big thing.
 - **Sync:** note `Návyky dáta` in the Fach `Návyky`. Read, merge, write with `base_version`; the newer change of each day wins. Port
   `HabitSyncData.kt` and `HabitRules.kt` with their tests. If the note cannot be read, stop; never write over it.
+
+## How the days felt (new, round 48)
+- In the evening the phone and the tablet ask "Aký bol deň?": five levels, optional reasons and a short note. **The TV never asks and never writes, it shows.**
+- **Month** (default): calendar from Monday, one dot per day with its number. **Year:** 12 rows (months) by 31 columns, one dot per day.
+- **Dot:** bigger and brighter = better. Diameter 36, 50, 66, 82, 100 % of the cell; colour `#596885`, `#7389B5`, `#8DABE0`, `#A9C7FF`, `#F0F5FF`. No answer = an empty ring, never a bad day. Future = a tiny point.
+- **Remote:** arrows move day by day, the chosen day is written out below: date, level, reasons, habits done, note. Reasons and note only there, not in the overview: others watch the TV too.
+- **Habit filter:** pick a habit and only the days it was done stay lit, the others at 20 %.
+- Good to have: "Keď to splníš, je dobrých 68 % dní. Keď nie, 52 %." Good = level 4 or 5, only with 14 answered days on each side (`DayRules.compare`). Never say "because".
 
 ## Which task is the big one (use the same order, so both screens agree)
 1. Homework or project due today or tomorrow
