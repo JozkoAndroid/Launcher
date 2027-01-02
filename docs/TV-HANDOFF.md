@@ -19,16 +19,16 @@ UI in Slovak, school content in its original language.
 ## What is on the phone
 | Feature | What it does and why it helps | On the TV |
 |---|---|---|
-| **Home** | One big thing with one button, up to 3 school tasks, today's habits; below: messages, health, days in a row per habit | the same idea, its own look |
+| **Home** | One big thing with one button, up to 3 school tasks, today's habits; below, each in a thin frame: short Prehľad, health or Abitur, a week of dots for the day and each habit. Messages only as a pill when unread | the same idea, its own look |
 | **Všetko** | On the phone there is no such button: swipe up opens "Aplikácie a funkcie", the functions and today's values above the apps. So nothing is ever hidden | one button, same job |
 | **Môj deň** | The day as a line from top to bottom: lessons, tasks, plan steps, own tasks, habits; "now" is large | the day's list |
 | **Čo teraz** | "How much time do you have?" 10, 25, 45 min, then one suggestion with its real reason | good for after school |
 | **Sústredenie** | Countdown, one dot per minute, 15, 20, 30 or an own length (5 to 180); blocks Instagram, YouTube, Threads | full-screen timer, blocks nothing |
-| **Zavrieť deň** | Evening check: open habits, work for tomorrow, bag, alarm, first lesson | without alarm; the bag can be read, not ticked back |
+| **Zavrieť deň** | Evening check: first "Aký bol deň?", then open habits, work for tomorrow, bag, alarm, first lesson | without alarm; the day's answer and the bag can be read, not changed |
 | **Návyky** | see below | tick with OK |
 | **Abitur** | Estimate from Abi-Stand, points to the next tenth, a "what if" slider, and **which grade is needed next per subject** (to pass, to improve) | the forecast is there; the needed grades are new: field `zielrechner` in the same link, rules in `AbiRules.goals` |
 | **Test countdown** | Next test within 7 days and its topics from the lessons | details of the test |
-| **Prehľad** | Short brief at 6:30, 13:30, 19:30, and the news | brief only, **no news** |
+| **Prehľad** | Short brief at 6:30, 13:30, 19:30, and the news. On home only what the tasks do not say: when school is, what to bring, the next test (`HomeMoreRules.short`) | the short one, **no news** |
 | **Opýtaj sa** | Chat about school, by voice or text | not needed |
 | **Lesson** | Minutes left, next lesson, recording state | show only |
 | **Warnings** | Data from 80 %, steps below the goal after 18:00, lunch: appear when true, then leave | the same rule |

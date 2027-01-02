@@ -1,7 +1,7 @@
 # Phone and TV: what is shared, and how
 
 For the session that builds the TV app (`JozkoAndroid/moj-den-tv`). The TV and the phone never talk to each other.
-**Schoolhelp is the one place both read and write**, so a tick made on one shows on the other. State of the launcher: round 48.
+**Schoolhelp is the one place both read and write**, so a tick made on one shows on the other. State of the launcher: round 49.
 
 ## Ticks (both ways, the important part)
 
@@ -53,11 +53,12 @@ One note per year, `Dni 2027 dáta`, in the Fach `Návyky`: `DNI-DATA-V1:<base64
 - Read with `read_note`, `format: "text"`, following `next_offset`. Missing note = nothing entered. Higher `v` or broken text = show nothing. The TV never writes this note.
 - Habits of a day come from `Návyky dáta`, joined by date.
 
+## Not shared, on purpose
 
 - The Abitur link: a secret, set once per device. Closed warnings, documents and the focus log stay on the phone.
 - Logins: each device signs in to Schoolhelp by itself. Never copy a token from one to the other.
 
 ## Still missing for any of this to work
 
-The first real sign-in on the TV. Before round 45 the launcher never created the notes (page size over Schoolhelp's limit of 50); the phone must
-run round 45 once with the switch "Údaje pre televízor" on. The habit note appears without a switch.
+The first real sign-in on the TV. On 2 January 2027 `Návyky dáta`, `Návyky 2027` and `TV dáta` were in the real account, updated that day.
+`Dni 2027 dáta` was not there yet: it is created with the first answered day.
